@@ -50,15 +50,28 @@ describe("categories", () => {
     expect((await api(users.client).get("/categories")).status).toBe(403);
   });
 
-  it("leaves products uncategorised when their category is deleted", async () => {
+  it("won't delete a category while products use it", async () => {
     const admin = api(users.admin);
     const category = (await admin.post("/categories", { name: "Cables" })).body.data;
     const product = await createProduct(users.admin, { categoryId: category.id });
 
-    await admin.delete(`/categories/${category.id}`);
+    const refused = await admin.delete(`/categories/${category.id}`);
+    expect(refused.status).toBe(422);
+    expect(refused.body.errors.category[0]).toMatch(/1 product uses it/);
 
-    const after = await admin.get(`/products/${product.id}`);
-    expect(after.body.data.categoryId).toBeNull();
+    await admin.put(`/products/${product.id}`, { categoryId: null });
+    expect((await admin.delete(`/categories/${category.id}`)).status).toBe(204);
+  });
+
+  it("ignores archived products when deleting, leaving them uncategorised", async () => {
+    const admin = api(users.admin);
+    const category = (await admin.post("/categories", { name: "Old stuff" })).body.data;
+    const product = await createProduct(users.admin, { categoryId: category.id });
+    await admin.delete(`/products/${product.id}`);
+
+    expect((await admin.delete(`/categories/${category.id}`)).status).toBe(204);
+    const archived = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+    expect(archived.categoryId).toBeNull();
   });
 });
 

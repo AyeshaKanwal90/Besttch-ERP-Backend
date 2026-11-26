@@ -82,19 +82,25 @@ export async function updateCategory(id: number, input: Partial<CategoryInput>) 
 }
 
 /**
- * Products in a deleted category become uncategorised. A category with
- * sub-categories can't be deleted until they are moved or deleted.
+ * A category can only be deleted once nothing uses it: no products
+ * (archived ones aside, which just become uncategorised) and no
+ * sub-categories.
  */
 export async function deleteCategory(id: number) {
   const existing = await prisma.category.findUnique({
     where: { id },
-    select: { _count: { select: { children: true } } },
+    select: { _count: { select: { children: true, products: { where: { deletedAt: null } } } } },
   });
   if (!existing) throw ApiError.notFound("Category not found");
 
-  if (existing._count.children > 0) {
+  const { products, children } = existing._count;
+  if (products > 0 || children > 0) {
+    const reasons = [
+      products > 0 ? `${products} product${products === 1 ? " uses" : "s use"} it` : null,
+      children > 0 ? `it has ${children} sub-categor${children === 1 ? "y" : "ies"}` : null,
+    ].filter(Boolean);
     throw ApiError.unprocessable("Category cannot be deleted", {
-      category: [`It has ${existing._count.children} sub-categor${existing._count.children === 1 ? "y" : "ies"}`],
+      category: [`Move them first: ${reasons.join(" and ")}`],
     });
   }
 

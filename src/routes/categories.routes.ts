@@ -75,15 +75,15 @@ router.post("/", requireAuth, requirePermission("categories.manage"), categories
  *       - Categories
  *     summary: Delete a category
  *     description: >
- *       Requires `categories.manage`. Its products become uncategorised.
- *       Refused while it still has sub-categories.
+ *       Requires `categories.manage`. Refused while any (non-archived)
+ *       product uses it or it has sub-categories.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *     responses:
  *       204:
  *         description: Category deleted
  *       422:
- *         description: Category still has sub-categories
+ *         description: Category still used by products or sub-categories
  */
 router.get("/:id", requireAuth, requirePermission("products.view"), categoriesController.getOne);
 router.put("/:id", requireAuth, requirePermission("categories.manage"), categoriesController.update);
