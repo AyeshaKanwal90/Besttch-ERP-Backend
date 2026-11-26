@@ -16,6 +16,8 @@ const lineSchema = z.object({
     .max(MAX_UNITS_PER_LINE)
     .optional()
     .refine((list) => !list || new Set(list).size === list.length, "Serial numbers must be unique"),
+  // Exact items to damage / return / remove (instead of serials or automatic picking).
+  itemIds: z.array(z.coerce.number().int().positive()).max(MAX_UNITS_PER_LINE).optional(),
   unitPrice: z.coerce.number().finite().min(0, "Price cannot be negative").nullable().optional(),
 });
 

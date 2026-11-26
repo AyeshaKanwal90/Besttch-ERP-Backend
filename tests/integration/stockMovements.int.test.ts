@@ -1,3 +1,4 @@
+import { clearPermissionCache } from "../../src/services/permissions.service";
 import { api, createProduct, createWarehouse, prisma, resetDatabase, type TestUsers } from "./helpers";
 
 let users: TestUsers;
@@ -7,6 +8,15 @@ let product: { id: number; barcode: string };
 
 beforeEach(async () => {
   users = await resetDatabase();
+  // These tests check that movements record who acted, so let staff change
+  // stock directly here (by default their changes go through approval).
+  const staff = await prisma.role.findUniqueOrThrow({ where: { name: "staff" } });
+  const direct = await prisma.permission.findMany({
+    where: { name: { in: ["items.create_direct", "items.change_status_direct"] } },
+  });
+  await prisma.rolePermission.createMany({ data: direct.map((p) => ({ roleId: staff.id, permissionId: p.id })) });
+  clearPermissionCache();
+
   main = await createWarehouse(users.admin, "MAIN");
   backup = await createWarehouse(users.admin, "BACKUP");
   product = await createProduct(users.admin, { unitPrice: 20 });

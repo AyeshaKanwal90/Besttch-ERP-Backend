@@ -5,6 +5,7 @@ import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
 import { recordMovements } from "./stockMovements.service";
 import { getLowStockProductIds } from "./stockLevels";
+import { createAdjustment } from "./stockAdjustments.service";
 
 interface CreateItemInput {
   barcode: string;
@@ -715,4 +716,96 @@ async function assertWarehouseExists(warehouseId: number) {
   }
 
   return warehouse;
+}
+
+/*
+ * ---------------------------------------------------------------
+ * Requests from users who can't change stock directly (staff by
+ * default). Instead of changing stock, these create a pending stock
+ * adjustment that an approver applies.
+ * ---------------------------------------------------------------
+ */
+
+/**
+ * "Add item" without items.create_direct: a pending receive of one unit.
+ * The barcode must belong to an active product (creating products is a
+ * separate permission and never happens through a request).
+ */
+export async function requestReceive(input: CreateItemInput, userId: number) {
+  await assertWarehouseExists(input.warehouseId);
+
+  const product = await prisma.product.findUnique({ where: { barcode: input.barcode } });
+  if (!product || product.deletedAt) {
+    throw ApiError.forbidden("Product not found - ask an admin to add it");
+  }
+  if (!product.isActive) {
+    throw ApiError.unprocessable("Product is inactive");
+  }
+
+  return createAdjustment(
+    {
+      type: "receive",
+      reason: "Add item request",
+      note: input.itemName?.trim() ? `Item name: ${input.itemName.trim()}` : null,
+      lines: [
+        {
+          productId: product.id,
+          warehouseId: input.warehouseId,
+          quantity: 1,
+          serials: input.serialNumber ? [input.serialNumber] : [],
+          unitPrice: input.price ?? null,
+        },
+      ],
+    },
+    { id: userId, canApprove: false }
+  );
+}
+
+type RequestableChange = "damage" | "remove" | "return";
+
+const REQUEST_REASON: Record<RequestableChange, string> = {
+  damage: "Item damaged",
+  remove: "Item removed from stock",
+  return: "Item returned to stock",
+};
+
+/**
+ * Damage / remove / return without items.change_status_direct: a pending
+ * adjustment that targets exactly this item.
+ */
+export async function requestStatusChange(id: number, change: RequestableChange, userId: number, note?: string | null) {
+  const item = await prisma.item.findUnique({ where: { id } });
+  if (!item) throw ApiError.notFound("Item not found");
+
+  if (change === "return" && item.status === "in_stock") {
+    throw ApiError.unprocessable("Item is already in stock");
+  }
+  if (change !== "return" && item.status !== "in_stock") {
+    throw ApiError.unprocessable("Item is not currently in stock");
+  }
+
+  const alreadyPending = await prisma.stockAdjustment.findFirst({
+    where: { status: "pending", lines: { some: { itemIds: { has: id } } } },
+    select: { id: true },
+  });
+  if (alreadyPending) {
+    throw ApiError.unprocessable(`This item already has a request waiting for approval (#${alreadyPending.id})`);
+  }
+
+  return createAdjustment(
+    {
+      type: change === "remove" ? "correction" : change,
+      reason: REQUEST_REASON[change],
+      note: note ?? null,
+      lines: [
+        {
+          productId: item.productId,
+          warehouseId: item.warehouseId,
+          quantity: change === "remove" ? -1 : 1,
+          itemIds: [id],
+        },
+      ],
+    },
+    { id: userId, canApprove: false }
+  );
 }

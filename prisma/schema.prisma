@@ -306,6 +306,9 @@ model StockAdjustmentLine {
   // Optional serial numbers: new items' serials when receiving, or the
   // exact items to damage / return / remove.
   serials      String[] @default([])
+  // Optional exact items to act on (damage / return / removal), e.g. a
+  // staff request about one particular unit that has no serial number.
+  itemIds      Int[]    @default([]) @map("item_ids")
   // Price for received items; defaults to the product's unit price.
   unitPrice    Decimal? @map("unit_price") @db.Decimal(12, 2)
 

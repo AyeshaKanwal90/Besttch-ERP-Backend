@@ -34,16 +34,42 @@ export const list = asyncHandler(async (req: Request, res: Response) => {
   paginated(res, items, meta);
 });
 
+function actingUser(req: Request) {
+  if (!req.user) throw ApiError.unauthorized();
+  return req.user;
+}
+
+/**
+ * Users without the matching *_direct permission (staff by default) don't
+ * change stock: their request becomes a pending stock adjustment, answered
+ * with 202 and { pending: true, adjustment }.
+ */
+async function canChangeDirectly(req: Request, permission: "items.create_direct" | "items.change_status_direct") {
+  const user = actingUser(req);
+  if (await hasPermission(user.roleName, permission)) return true;
+
+  if (!(await hasPermission(user.roleName, "stock_adjustments.submit"))) {
+    throw ApiError.forbidden("You can't request stock changes");
+  }
+  return false;
+}
+
+function sentForApproval(res: Response, adjustment: unknown) {
+  success(res, { pending: true, adjustment }, "Sent for approval", 202);
+}
+
 export const create = asyncHandler(async (req: Request, res: Response) => {
   const input = parseOrThrow(createItemSchema, req.body);
+  const user = actingUser(req);
 
-  if (!req.user) {
-    throw ApiError.unauthorized();
+  if (!(await canChangeDirectly(req, "items.create_direct"))) {
+    sentForApproval(res, await itemsService.requestReceive(input, user.id));
+    return;
   }
 
   const item = await itemsService.createItem(input, {
-    canCreateProducts: await hasPermission(req.user.roleName, "products.create"),
-    userId: req.user.id,
+    canCreateProducts: await hasPermission(user.roleName, "products.create"),
+    userId: user.id,
   });
 
   success(res, item, "Item added successfully", 201);
@@ -69,48 +95,56 @@ export const getByCode = asyncHandler(async (req: Request, res: Response) => {
 
 export const update = asyncHandler(async (req: Request, res: Response) => {
   const input = parseOrThrow(updateItemSchema, req.body);
-
-  if (!req.user) {
-    throw ApiError.unauthorized();
-  }
+  const user = actingUser(req);
 
   const item = await itemsService.updateItem(idParam(req), input, {
-    canUpdatePrice: await hasPermission(req.user.roleName, "items.update_price"),
-    userId: req.user.id,
+    canUpdatePrice: await hasPermission(user.roleName, "items.update_price"),
+    userId: user.id,
   });
 
   success(res, item, "Item updated successfully");
 });
 
-function actingUserId(req: Request): number {
-  if (!req.user) throw ApiError.unauthorized();
-  return req.user.id;
-}
-
 function noteFrom(req: Request): string | null {
   return parseOrThrow(itemStatusChangeSchema, req.body ?? {}).note ?? null;
 }
 
+// Selling is a normal sale and stays direct for everyone with items.change_status.
 export const sell = asyncHandler(async (req: Request, res: Response) => {
-  const item = await itemsService.sellItem(idParam(req), actingUserId(req), noteFrom(req));
+  const item = await itemsService.sellItem(idParam(req), actingUser(req).id, noteFrom(req));
 
   success(res, item, "Item sold successfully");
 });
 
 export const remove = asyncHandler(async (req: Request, res: Response) => {
-  const item = await itemsService.removeItem(idParam(req), actingUserId(req), noteFrom(req));
+  const id = idParam(req);
+  const note = noteFrom(req);
+  if (!(await canChangeDirectly(req, "items.change_status_direct"))) {
+    sentForApproval(res, await itemsService.requestStatusChange(id, "remove", actingUser(req).id, note));
+    return;
+  }
 
-  success(res, item, "Item removed from inventory");
+  success(res, await itemsService.removeItem(id, actingUser(req).id, note), "Item removed from inventory");
 });
 
 export const damage = asyncHandler(async (req: Request, res: Response) => {
-  const item = await itemsService.damageItem(idParam(req), actingUserId(req), noteFrom(req));
+  const id = idParam(req);
+  const note = noteFrom(req);
+  if (!(await canChangeDirectly(req, "items.change_status_direct"))) {
+    sentForApproval(res, await itemsService.requestStatusChange(id, "damage", actingUser(req).id, note));
+    return;
+  }
 
-  success(res, item, "Item marked as damaged");
+  success(res, await itemsService.damageItem(id, actingUser(req).id, note), "Item marked as damaged");
 });
 
 export const returnItem = asyncHandler(async (req: Request, res: Response) => {
-  const item = await itemsService.returnItem(idParam(req), actingUserId(req), noteFrom(req));
+  const id = idParam(req);
+  const note = noteFrom(req);
+  if (!(await canChangeDirectly(req, "items.change_status_direct"))) {
+    sentForApproval(res, await itemsService.requestStatusChange(id, "return", actingUser(req).id, note));
+    return;
+  }
 
-  success(res, item, "Item returned to inventory");
+  success(res, await itemsService.returnItem(id, actingUser(req).id, note), "Item returned to inventory");
 });

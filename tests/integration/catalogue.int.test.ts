@@ -87,7 +87,7 @@ describe("product pricing, category and reorder level", () => {
     const warehouse = await createWarehouse(users.admin, "MAIN");
     const product = await createProduct(users.admin, { unitPrice: 12.75 });
 
-    const item = await api(users.staff).post("/items", { barcode: product.barcode, warehouseId: warehouse.id });
+    const item = await api(users.admin).post("/items", { barcode: product.barcode, warehouseId: warehouse.id });
     expect(item.status).toBe(201);
     expect(item.body.data.price).toBe("12.75");
 

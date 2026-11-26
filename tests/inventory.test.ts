@@ -345,14 +345,15 @@ describe("POST /api/items", () => {
     expect(db.product.update).not.toHaveBeenCalled();
   });
 
-  it("lets staff add an item for a known product", async () => {
+  // Staff requests become pending adjustments; see tests/integration/staffRequests.
+  it("lets an admin add an item for a known product directly", async () => {
     db.warehouse.findUnique.mockResolvedValue(ACTIVE_WAREHOUSE);
     db.product.findUnique.mockResolvedValue({ id: 7, name: "Mouse", isActive: true, deletedAt: null });
     db.item.create.mockResolvedValue(storedItem({ productId: 7 }));
 
     const res = await request(app)
       .post("/api/items")
-      .set("Cookie", makeAuthCookie(FAKE_STAFF))
+      .set("Cookie", makeAuthCookie(FAKE_ADMIN))
       .send({ barcode: "KNOWN-1", price: 5, warehouseId: 2 });
 
     expect(res.status).toBe(201);

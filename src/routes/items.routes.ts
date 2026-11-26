@@ -76,6 +76,7 @@ router.get("/", requireAuth, requirePermission("items.view"), itemsController.li
  *       before creating the item. Creating (or restoring an archived)
  *       product this way needs `products.create`; without it (staff by
  *       default) an unknown barcode returns 403.
+ *       Without `items.create_direct` (staff by default) no item is created: the request becomes a pending receive adjustment and the response is 202 { pending: true, adjustment } "Sent for approval".
  *
  *     requestBody:
  *       required: true
@@ -303,6 +304,7 @@ router.put("/:id", requireAuth, requirePermission("items.update"), itemsControll
  *       Changes an item's status from in_stock to sold.
  *       Product quantity decreases automatically because
  *       quantity is calculated from in-stock items.
+ *       Selling is direct for everyone with `items.change_status`.
  *
  *     parameters:
  *       - in: path
@@ -332,6 +334,7 @@ router.post("/:id/sell", requireAuth, requirePermission("items.change_status"), 
  *     summary: Remove item from inventory
  *     description: >
  *       Changes an item's status from in_stock to removed.
+ *       Without `items.change_status_direct` (staff by default) this creates a pending correction adjustment for this exact item and returns 202 "Sent for approval".
  *
  *     parameters:
  *       - in: path
@@ -362,6 +365,7 @@ router.post("/:id/remove", requireAuth, requirePermission("items.change_status")
  *     description: >
  *       Changes a sold or removed item's status
  *       back to in_stock.
+ *       Without `items.change_status_direct` (staff by default) this creates a pending return adjustment for this exact item and returns 202 "Sent for approval".
  *
  *     parameters:
  *       - in: path
@@ -393,6 +397,7 @@ router.post("/:id/return", requireAuth, requirePermission("items.change_status")
  *       Changes an in-stock item's status to damaged and records an "out"
  *       stock movement with reason "damage". Requires `items.change_status`.
  *       Optional body { note }. Damaged items can be returned to stock.
+ *       Without `items.change_status_direct` (staff by default) this creates a pending damage adjustment for this exact item and returns 202 "Sent for approval".
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *     responses:

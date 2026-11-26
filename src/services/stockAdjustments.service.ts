@@ -23,6 +23,8 @@ export interface AdjustmentLineInput {
   warehouseId: number;
   quantity: number;
   serials?: string[];
+  /** Exact items to act on (damage / return / negative correction). */
+  itemIds?: number[];
   unitPrice?: number | null;
 }
 
@@ -52,6 +54,7 @@ const adjustmentSelect = {
       id: true,
       quantity: true,
       serials: true,
+      itemIds: true,
       unitPrice: true,
       product: { select: { id: true, name: true, sku: true } },
       warehouse: { select: { id: true, name: true, code: true } },
@@ -94,17 +97,23 @@ async function validateLines(type: AdjustmentType, lines: AdjustmentLineInput[],
     if (type !== "correction" && line.quantity < 0) lineError(i, "Quantity must be positive");
 
     const serials = line.serials ?? [];
+    const itemIds = line.itemIds ?? [];
     const count = Math.abs(line.quantity);
 
     if (adds(type, line)) {
+      if (itemIds.length) lineError(i, "Specific items can only be chosen when stock is removed or returned");
       if (serials.length > count) lineError(i, `${serials.length} serial numbers for ${count} unit(s)`);
       for (const serial of serials) {
         if (newSerials.has(serial)) lineError(i, `Serial number ${serial} is listed twice`);
         newSerials.add(serial);
       }
     } else {
+      if (serials.length && itemIds.length) lineError(i, "Choose items by serial number or by item, not both");
       if (serials.length && serials.length !== count) {
         lineError(i, `List exactly ${count} serial number(s), or none to pick items automatically`);
+      }
+      if (itemIds.length && new Set(itemIds).size !== count) {
+        lineError(i, `Choose exactly ${count} different item(s)`);
       }
       if (line.unitPrice !== undefined && line.unitPrice !== null) {
         lineError(i, "A unit price only applies when stock is added");
@@ -138,11 +147,28 @@ function adds(type: AdjustmentType, line: { quantity: number }) {
 async function pickItems(
   tx: Tx,
   type: AdjustmentType,
-  line: { productId: number; warehouseId: number; quantity: number; serials: string[] },
+  line: { productId: number; warehouseId: number; quantity: number; serials: string[]; itemIds: number[] },
   index: number
 ) {
   const count = Math.abs(line.quantity);
   const returning = type === "return";
+
+  if (line.itemIds.length) {
+    const items = await tx.item.findMany({
+      where: { id: { in: line.itemIds }, productId: line.productId },
+      select: { id: true, serialNumber: true, status: true, warehouseId: true, itemCode: true },
+    });
+    for (const id of line.itemIds) {
+      const item = items.find((it) => it.id === id);
+      if (!item) lineError(index, `Item #${id} isn't an item of this product`);
+      const label = item.serialNumber ?? item.itemCode;
+      if (returning && item.status === "in_stock") lineError(index, `Item ${label} is already in stock`);
+      if (!returning && (item.status !== "in_stock" || item.warehouseId !== line.warehouseId)) {
+        lineError(index, `Item ${label} isn't in stock in this warehouse any more`);
+      }
+    }
+    return items;
+  }
 
   if (line.serials.length) {
     const items = await tx.item.findMany({
@@ -184,7 +210,14 @@ async function pickItems(
 async function applyAdjustment(
   tx: Tx,
   adjustment: { id: number; type: AdjustmentType; reason: string; note: string | null },
-  lines: { productId: number; warehouseId: number; quantity: number; serials: string[]; unitPrice: Prisma.Decimal | null }[],
+  lines: {
+    productId: number;
+    warehouseId: number;
+    quantity: number;
+    serials: string[];
+    itemIds: number[];
+    unitPrice: Prisma.Decimal | null;
+  }[],
   userId: number
 ) {
   const movements: MovementInput[] = [];
@@ -252,7 +285,11 @@ async function applyAdjustment(
 }
 
 export async function createAdjustment(input: AdjustmentInput, actor: { id: number; canApprove: boolean }) {
-  const lines = input.lines.map((l) => ({ ...l, serials: (l.serials ?? []).map((s) => s.trim()).filter(Boolean) }));
+  const lines = input.lines.map((l) => ({
+    ...l,
+    serials: (l.serials ?? []).map((s) => s.trim()).filter(Boolean),
+    itemIds: l.itemIds ?? [],
+  }));
   await validateLines(input.type, lines);
 
   const created = await prisma.stockAdjustment.create({
@@ -267,6 +304,7 @@ export async function createAdjustment(input: AdjustmentInput, actor: { id: numb
           warehouseId: l.warehouseId,
           quantity: l.quantity,
           serials: l.serials,
+          itemIds: l.itemIds,
           unitPrice: l.unitPrice === undefined || l.unitPrice === null ? null : new Prisma.Decimal(l.unitPrice),
         })),
       },
@@ -309,7 +347,7 @@ export async function approveAdjustment(id: number, reviewerId: number) {
         reason: true,
         note: true,
         lines: {
-          select: { productId: true, warehouseId: true, quantity: true, serials: true, unitPrice: true },
+          select: { productId: true, warehouseId: true, quantity: true, serials: true, itemIds: true, unitPrice: true },
           orderBy: { id: "asc" },
         },
       },
