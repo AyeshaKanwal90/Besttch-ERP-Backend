@@ -132,9 +132,15 @@ describe("dashboard stats", () => {
   it("reports real low-stock and stock figures, with value only for report viewers", async () => {
     const product = await createProduct(users.admin, { unitPrice: 12.5, reorderLevel: 3 });
     await receive(product.id, main.id, 2);
+    await createProduct(users.admin, { reorderLevel: 0 }); // empty, no threshold
 
     const admin = await api(users.admin).get("/dashboard/stats");
-    expect(admin.body.data.inventory).toMatchObject({ lowStockItems: 1, itemsInStock: 2, stockValue: "25.00" });
+    expect(admin.body.data.inventory).toMatchObject({
+      lowStockItems: 1,
+      outOfStockProducts: 1,
+      itemsInStock: 2,
+      stockValue: "25.00",
+    });
 
     const staff = await api(users.staff).get("/dashboard/stats");
     expect(staff.body.data.inventory).toMatchObject({ lowStockItems: 1, itemsInStock: 2, stockValue: null });

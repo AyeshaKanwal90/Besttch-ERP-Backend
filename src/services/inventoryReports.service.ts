@@ -89,6 +89,13 @@ export async function countLowStockProducts() {
   return (await getLowStockProductIds()).length;
 }
 
+/** Active products with no units in stock, whether or not they have a reorder level. */
+export async function countOutOfStockProducts() {
+  return prisma.product.count({
+    where: { deletedAt: null, isActive: true, items: { none: { status: "in_stock" } } },
+  });
+}
+
 /** Value of in-stock items (sum of each item's price). */
 export async function getStockValue(where: Prisma.ItemWhereInput = {}) {
   const totals = await prisma.item.aggregate({

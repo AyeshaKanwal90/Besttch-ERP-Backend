@@ -3,20 +3,21 @@ import { asyncHandler } from "../utils/asyncHandler";
 import { success } from "../utils/apiResponse";
 import { prisma } from "../config/prisma";
 import { hasPermission } from "../services/permissions.service";
-import { countLowStockProducts, getStockValue } from "../services/inventoryReports.service";
+import { countLowStockProducts, countOutOfStockProducts, getStockValue } from "../services/inventoryReports.service";
 
 export const stats = asyncHandler(async (req: Request, res: Response) => {
   // Stock value is financial data; only roles that can see inventory
   // reports get it (staff don't by default).
   const canSeeValue = req.user ? await hasPermission(req.user.roleName, "inventory_reports.view") : false;
 
-  const [totalUsers, activeUsers, totalRoles, totalProducts, totalWarehouses, lowStockItems, stock] = await Promise.all([
+  const [totalUsers, activeUsers, totalRoles, totalProducts, totalWarehouses, lowStockItems, outOfStockProducts, stock] = await Promise.all([
     prisma.user.count({ where: { deletedAt: null } }),
     prisma.user.count({ where: { deletedAt: null, status: "active" } }),
     prisma.role.count(),
     prisma.product.count({ where: { deletedAt: null } }),
     prisma.warehouse.count(),
     countLowStockProducts(),
+    countOutOfStockProducts(),
     getStockValue(),
   ]);
 
@@ -29,6 +30,8 @@ export const stats = asyncHandler(async (req: Request, res: Response) => {
       totalWarehouses,
       /** Products at or below their reorder level. */
       lowStockItems,
+      /** Active products with no units in stock. */
+      outOfStockProducts,
       itemsInStock: stock.units,
       /** Sum of in-stock item prices, or null without inventory_reports.view. */
       stockValue: canSeeValue ? stock.value : null,
