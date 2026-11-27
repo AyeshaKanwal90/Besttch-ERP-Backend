@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
-import { getLowStockProductIds } from "./stockLevels";
+import { getLowStockProductIds, LowStockFilters } from "./stockLevels";
 
 const money = (value: Prisma.Decimal | null | undefined) => (value ?? new Prisma.Decimal(0)).toFixed(2);
 
@@ -39,9 +39,13 @@ export function suggestedReorderQuantity(stock: number, reorderLevel: number) {
   return Math.max(reorderLevel * 2 - stock, 1);
 }
 
-/** Products at or below their reorder level, most urgent first. */
-export async function getLowStock() {
-  const ids = await getLowStockProductIds();
+/**
+ * Products at or below their reorder level, most urgent first. With a
+ * warehouse filter, only that warehouse's stock is compared with the
+ * reorder level ("what's running low at this location?").
+ */
+export async function getLowStock(filters: LowStockFilters = {}) {
+  const ids = await getLowStockProductIds(undefined, filters);
   if (!ids.length) return [];
 
   const [products, perWarehouse] = await Promise.all([
@@ -64,14 +68,18 @@ export async function getLowStock() {
 
   return products
     .map(({ _count, ...product }) => {
-      const stock = _count.items;
+      const perWh = perWarehouse.get(product.id) ?? [];
+      const stock = filters.warehouseId
+        ? perWh.find((w) => w.warehouse.id === filters.warehouseId)?.quantity ?? 0
+        : _count.items;
       return {
         ...product,
         stock,
         threshold: product.reorderLevel,
         outOfStock: stock === 0,
         suggestedReorderQuantity: suggestedReorderQuantity(stock, product.reorderLevel),
-        stockByWarehouse: perWarehouse.get(product.id) ?? [],
+        totalStock: _count.items,
+        stockByWarehouse: perWh,
       };
     })
     .sort((a, b) => a.stock / a.threshold - b.stock / b.threshold || a.name.localeCompare(b.name));

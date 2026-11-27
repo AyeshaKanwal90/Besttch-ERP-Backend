@@ -10,8 +10,9 @@ const valuationQuerySchema = z.object({
   categoryId: z.coerce.number().int().positive().optional(),
 });
 
-export const lowStock = asyncHandler(async (_req: Request, res: Response) => {
-  success(res, await reports.getLowStock());
+export const lowStock = asyncHandler(async (req: Request, res: Response) => {
+  const filters = parseOrThrow(valuationQuerySchema, req.query);
+  success(res, await reports.getLowStock(filters));
 });
 
 export const stockValuation = asyncHandler(async (req: Request, res: Response) => {

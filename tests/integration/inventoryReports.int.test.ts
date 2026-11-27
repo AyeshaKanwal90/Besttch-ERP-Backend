@@ -140,3 +140,29 @@ describe("dashboard stats", () => {
     expect(staff.body.data.inventory).toMatchObject({ lowStockItems: 1, itemsInStock: 2, stockValue: null });
   });
 });
+
+describe("low-stock filters", () => {
+  it("filters by category and judges a single warehouse on its own stock", async () => {
+    const category = (await api(users.admin).post("/categories", { name: "Mice" })).body.data;
+    const mouse = await createProduct(users.admin, { name: "Mouse", reorderLevel: 3, categoryId: category.id });
+    const cable = await createProduct(users.admin, { name: "Cable", reorderLevel: 3 });
+
+    await receive(mouse.id, main.id, 5); // fine overall, nothing in backup
+    await receive(cable.id, main.id, 1);
+
+    const all = await api(users.admin).get("/inventory/low-stock");
+    expect(all.body.data.map((p: { id: number }) => p.id)).toEqual([cable.id]);
+
+    const mice = await api(users.admin).get(`/inventory/low-stock?categoryId=${category.id}`);
+    expect(mice.body.data).toEqual([]);
+
+    const atBackup = await api(users.admin).get(`/inventory/low-stock?warehouseId=${backup.id}`);
+    const rows = atBackup.body.data.map((p: { id: number; stock: number; totalStock: number }) => [p.id, p.stock, p.totalStock]);
+    expect(rows).toEqual([
+      [cable.id, 0, 1],
+      [mouse.id, 0, 5],
+    ]);
+
+    expect((await api(users.admin).get("/inventory/low-stock?warehouseId=abc")).status).toBe(422);
+  });
+});

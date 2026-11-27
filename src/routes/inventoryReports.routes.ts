@@ -14,6 +14,12 @@ import { requireAuth, requirePermission } from "../middleware/auth";
  *       above 0 are considered. Each row has the current stock, the
  *       threshold, a suggested reorder quantity (enough to reach twice the
  *       reorder level) and stock per warehouse. Most urgent first.
+ *       With warehouseId, only that warehouse's stock is compared with the
+ *       reorder level (`stock` is then that warehouse's count and
+ *       `totalStock` the overall count).
+ *     parameters:
+ *       - { in: query, name: categoryId, schema: { type: integer } }
+ *       - { in: query, name: warehouseId, schema: { type: integer } }
  *     responses:
  *       200:
  *         description: Low-stock products
