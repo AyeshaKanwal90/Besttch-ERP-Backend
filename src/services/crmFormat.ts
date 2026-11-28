@@ -1,0 +1,207 @@
+import { Prisma } from "@prisma/client";
+
+/**
+ * Selects and response shapes shared by the CRM services. Every list item
+ * embeds the references it shows (owner, company, ...) so the UI never
+ * needs a second request per row. References to archived records come
+ * back as null: archived records disappear everywhere.
+ */
+
+export const userRefSelect = { id: true, name: true, email: true } as const;
+
+const companyRefSelect = { select: { id: true, name: true, deletedAt: true } } as const;
+const contactRefSelect = { select: { id: true, firstName: true, lastName: true, deletedAt: true } } as const;
+const leadRefSelect = { select: { id: true, name: true, deletedAt: true } } as const;
+const dealRefSelect = { select: { id: true, title: true, deletedAt: true } } as const;
+
+type Live = { deletedAt: Date | null } | null;
+
+function live<T extends Live>(ref: T): T | null {
+  return ref && !ref.deletedAt ? ref : null;
+}
+
+export function fullName(contact: { firstName: string; lastName: string | null }) {
+  return [contact.firstName, contact.lastName].filter(Boolean).join(" ");
+}
+
+export function companyRef(ref: { id: number; name: string; deletedAt: Date | null } | null) {
+  const company = live(ref);
+  return company ? { id: company.id, name: company.name } : null;
+}
+
+export function contactRef(ref: { id: number; firstName: string; lastName: string | null; deletedAt: Date | null } | null) {
+  const contact = live(ref);
+  return contact ? { id: contact.id, fullName: fullName(contact) } : null;
+}
+
+export function leadRef(ref: { id: number; name: string; deletedAt: Date | null } | null) {
+  const lead = live(ref);
+  return lead ? { id: lead.id, name: lead.name } : null;
+}
+
+export function dealRef(ref: { id: number; title: string; deletedAt: Date | null } | null) {
+  const deal = live(ref);
+  return deal ? { id: deal.id, title: deal.title } : null;
+}
+
+export const OPEN_STAGES = ["new", "contacted", "qualified"] as const;
+export const CLOSED_STAGES = ["won", "lost"] as const;
+
+// ---------------------------------------------------------------- companies
+
+export const companySelect = {
+  id: true,
+  name: true,
+  industry: true,
+  email: true,
+  phone: true,
+  address: true,
+  website: true,
+  notes: true,
+  createdAt: true,
+  updatedAt: true,
+  deletedAt: true,
+  owner: { select: userRefSelect },
+  _count: { select: { contacts: { where: { deletedAt: null } }, deals: { where: { deletedAt: null } } } },
+  deals: { where: { deletedAt: null, stage: { in: [...OPEN_STAGES] } }, select: { value: true } },
+} satisfies Prisma.CompanySelect;
+
+export type CompanyRow = Prisma.CompanyGetPayload<{ select: typeof companySelect }>;
+
+export function formatCompany(row: CompanyRow) {
+  const { _count, deals, ...data } = row;
+  return {
+    ...data,
+    contactCount: _count.contacts,
+    dealCount: _count.deals,
+    openDealValue: deals.reduce((sum, deal) => sum + Number(deal.value), 0),
+  };
+}
+
+// ----------------------------------------------------------------- contacts
+
+export const contactSelect = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  email: true,
+  phone: true,
+  jobTitle: true,
+  notes: true,
+  ownerId: true,
+  createdAt: true,
+  updatedAt: true,
+  deletedAt: true,
+  company: companyRefSelect,
+  owner: { select: userRefSelect },
+  user: { select: userRefSelect },
+  _count: {
+    select: {
+      deals: { where: { deletedAt: null } },
+      tasks: { where: { deletedAt: null, status: "open" } },
+    },
+  },
+} satisfies Prisma.ContactSelect;
+
+export type ContactRow = Prisma.ContactGetPayload<{ select: typeof contactSelect }>;
+
+export function formatContact(row: ContactRow) {
+  return {
+    id: row.id,
+    firstName: row.firstName,
+    lastName: row.lastName,
+    fullName: fullName(row),
+    email: row.email,
+    phone: row.phone,
+    jobTitle: row.jobTitle,
+    notes: row.notes,
+    company: companyRef(row.company),
+    owner: row.owner,
+    user: row.user,
+    dealCount: row._count.deals,
+    openTaskCount: row._count.tasks,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}
+
+// -------------------------------------------------------------------- leads
+
+export const leadSelect = {
+  id: true,
+  name: true,
+  email: true,
+  phone: true,
+  companyName: true,
+  service: true,
+  message: true,
+  source: true,
+  status: true,
+  notes: true,
+  lostReason: true,
+  assignedToId: true,
+  convertedAt: true,
+  createdAt: true,
+  updatedAt: true,
+  deletedAt: true,
+  assignedTo: { select: userRefSelect },
+  convertedContact: contactRefSelect,
+  convertedDeal: dealRefSelect,
+} satisfies Prisma.LeadSelect;
+
+export type LeadRow = Prisma.LeadGetPayload<{ select: typeof leadSelect }>;
+
+export function formatLead(row: LeadRow) {
+  const { assignedToId: _assignedToId, convertedContact, convertedDeal, ...data } = row;
+  return {
+    ...data,
+    convertedContact: contactRef(convertedContact),
+    convertedDeal: dealRef(convertedDeal),
+  };
+}
+
+// -------------------------------------------------------------------- deals
+
+export const dealSelect = {
+  id: true,
+  title: true,
+  value: true,
+  stage: true,
+  position: true,
+  expectedCloseDate: true,
+  notes: true,
+  lostReason: true,
+  closedAt: true,
+  assignedToId: true,
+  createdAt: true,
+  updatedAt: true,
+  deletedAt: true,
+  company: companyRefSelect,
+  contact: contactRefSelect,
+  lead: leadRefSelect,
+  assignedTo: { select: userRefSelect },
+} satisfies Prisma.DealSelect;
+
+export type DealRow = Prisma.DealGetPayload<{ select: typeof dealSelect }>;
+
+export function formatDeal(row: DealRow) {
+  return {
+    id: row.id,
+    title: row.title,
+    value: Number(row.value),
+    stage: row.stage,
+    position: row.position,
+    expectedCloseDate: row.expectedCloseDate,
+    notes: row.notes,
+    lostReason: row.lostReason,
+    closedAt: row.closedAt,
+    company: companyRef(row.company),
+    contact: contactRef(row.contact),
+    lead: leadRef(row.lead),
+    assignedTo: row.assignedTo,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}

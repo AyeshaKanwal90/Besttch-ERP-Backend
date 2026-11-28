@@ -74,6 +74,10 @@ const swaggerOptions: swaggerJsdoc.Options = {
         description: "Low stock and stock valuation",
       },
       {
+        name: "CRM",
+        description: "Companies, contacts, leads, deals, tasks, activities and CRM reports",
+      },
+      {
         name: "Health",
         description: "Server health",
       },
