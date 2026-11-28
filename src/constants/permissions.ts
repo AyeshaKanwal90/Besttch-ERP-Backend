@@ -9,7 +9,7 @@ import { ROLES } from "./roles";
  *   .assigned - only records assigned to the user (staff)
  *   .own      - only the user's own records (client portal)
  *
- * Several areas (CRM, logistics, invoices) have no endpoints yet. Their
+ * Some areas (logistics, invoices) have no endpoints yet. Their
  * permissions are defined now so roles can be configured once and the
  * frontend can rely on one list.
  */
@@ -40,10 +40,18 @@ export const PERMISSIONS = [
   { name: "crm.leads.view.assigned", group: "CRM", description: "View assigned leads" },
   { name: "crm.leads.manage", group: "CRM", description: "Create and edit any lead" },
   { name: "crm.leads.manage.assigned", group: "CRM", description: "Update assigned leads" },
+  { name: "crm.deals.view", group: "CRM", description: "View all deals and the full pipeline" },
+  { name: "crm.deals.view.assigned", group: "CRM", description: "View assigned deals" },
   { name: "crm.deals.manage", group: "CRM", description: "Create, edit and move any deal" },
   { name: "crm.deals.move.assigned", group: "CRM", description: "Move assigned deals through the pipeline" },
+  { name: "crm.tasks.view", group: "CRM", description: "View all CRM tasks" },
+  { name: "crm.tasks.view.assigned", group: "CRM", description: "View tasks assigned to the user" },
+  { name: "crm.tasks.manage", group: "CRM", description: "Create, assign, edit and delete any task" },
+  { name: "crm.tasks.manage.assigned", group: "CRM", description: "Create tasks for yourself on records you can see; update and complete your own tasks" },
+  { name: "crm.activities.create", group: "CRM", description: "Log calls, emails, meetings and notes on records you can see" },
   { name: "crm.reports.view", group: "CRM", description: "View all CRM reports" },
   { name: "crm.reports.view.team", group: "CRM", description: "View team CRM reports" },
+  { name: "crm.delete_permanent", group: "CRM", description: "Permanently delete CRM records" },
 
   // Inventory
   { name: "products.view", group: "Inventory", description: "View products" },
@@ -107,6 +115,7 @@ export const PERMISSION_NAMES: readonly PermissionName[] = PERMISSIONS.map((p) =
 export const SUPER_ADMIN_ONLY_PERMISSIONS: readonly PermissionName[] = [
   "dashboard.system",
   "users.delete_permanent",
+  "crm.delete_permanent",
   "roles.manage",
   "settings.system",
 ];
@@ -132,7 +141,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     "crm.contacts.manage.assigned",
     "crm.leads.view.assigned",
     "crm.leads.manage.assigned",
+    "crm.deals.view.assigned",
     "crm.deals.move.assigned",
+    "crm.tasks.view.assigned",
+    "crm.tasks.manage.assigned",
+    "crm.activities.create",
     "crm.reports.view.team",
     "products.view",
     "warehouses.view",
@@ -152,8 +165,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     "invoices.view.limited",
   ],
 
+  // No CRM access: crm.contacts.view.own stays in the catalogue for the
+  // future client portal but isn't granted by default.
   [ROLES.CLIENT]: [
-    "crm.contacts.view.own",
     "shipments.view.own",
     "invoices.view.own",
     "accounts.view.own",

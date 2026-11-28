@@ -11,7 +11,7 @@ import {
   PERMISSION_NAMES,
   SUPER_ADMIN_ONLY_PERMISSIONS,
 } from "../src/constants/permissions";
-import { requireAuth, requirePermission } from "../src/middleware/auth";
+import { requireAnyPermission, requireAuth, requirePermission } from "../src/middleware/auth";
 import { errorHandler } from "../src/middleware/errorHandler";
 import { clearPermissionCache, getRolePermissions } from "../src/services/permissions.service";
 import cookieParser from "cookie-parser";
@@ -54,6 +54,37 @@ describe("default role permissions", () => {
     for (const name of ["products.create", "items.update_price", "users.view", "roles.view", "inventory_reports.view", "erp_reports.view"]) {
       expect(staff).not.toContain(name);
     }
+  });
+
+  it("gives staff the assigned-only CRM permissions", () => {
+    const staff = DEFAULT_ROLE_PERMISSIONS.staff;
+    expect(staff).toEqual(
+      expect.arrayContaining([
+        "crm.contacts.view.assigned",
+        "crm.leads.manage.assigned",
+        "crm.deals.view.assigned",
+        "crm.deals.move.assigned",
+        "crm.tasks.view.assigned",
+        "crm.tasks.manage.assigned",
+        "crm.activities.create",
+      ])
+    );
+    for (const name of ["crm.contacts.view", "crm.deals.view", "crm.deals.manage", "crm.tasks.manage", "crm.delete_permanent"]) {
+      expect(staff).not.toContain(name);
+    }
+  });
+
+  it("gives admins every unscoped CRM permission except permanent delete", () => {
+    const admin = DEFAULT_ROLE_PERMISSIONS.admin;
+    expect(admin).toEqual(
+      expect.arrayContaining(["crm.deals.view", "crm.tasks.view", "crm.tasks.manage", "crm.activities.create"])
+    );
+    expect(admin).not.toContain("crm.delete_permanent");
+    expect(admin).not.toContain("crm.tasks.view.assigned");
+  });
+
+  it("gives clients no CRM access", () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.client.filter((name) => name.startsWith("crm."))).toEqual([]);
   });
 
   it("gives clients only their own records", () => {
@@ -121,5 +152,30 @@ describe("requirePermission", () => {
     const res = await request(app).get("/guarded").set("Cookie", makeAuthCookie(FAKE_STAFF));
 
     expect(res.status).toBe(500);
+  });
+});
+
+describe("requireAnyPermission", () => {
+  const app = express();
+  app.use(cookieParser());
+  app.get("/either", requireAuth, requireAnyPermission("crm.deals.view", "crm.deals.view.assigned"), (_req, res) => {
+    res.json({ ok: true });
+  });
+  app.use(errorHandler);
+
+  it("allows a role holding only one of the options", async () => {
+    findMany.mockResolvedValue(rowsFor(["crm.deals.view.assigned"]));
+
+    const res = await request(app).get("/either").set("Cookie", makeAuthCookie(FAKE_STAFF));
+
+    expect(res.status).toBe(200);
+  });
+
+  it("rejects a role holding none of them", async () => {
+    findMany.mockResolvedValue(rowsFor(["products.view"]));
+
+    const res = await request(app).get("/either").set("Cookie", makeAuthCookie(FAKE_STAFF));
+
+    expect(res.status).toBe(403);
   });
 });

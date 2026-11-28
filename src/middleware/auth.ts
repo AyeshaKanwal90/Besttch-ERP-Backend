@@ -5,7 +5,7 @@ import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
 import { AuthUser } from "../types/express";
 import { PermissionName } from "../constants/permissions";
-import { hasPermission } from "../services/permissions.service";
+import { getRolePermissions, hasPermission } from "../services/permissions.service";
 
 /**
  * Verifies the session cookie, then checks the account in the database:
@@ -92,6 +92,27 @@ export function requirePermission(...required: PermissionName[]) {
 
     hasPermission(req.user.roleName, ...required)
       .then((allowed) => {
+        next(allowed ? undefined : ApiError.forbidden("You do not have permission to perform this action"));
+      })
+      .catch(next);
+  };
+}
+
+/**
+ * Allows the request if the user's role has at least one of the listed
+ * permissions, e.g. `X.view` or its scoped `X.view.assigned`. The handler
+ * then decides how much the user may see. Must run after requireAuth.
+ */
+export function requireAnyPermission(...options: PermissionName[]) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    if (!req.user) {
+      next(ApiError.unauthorized());
+      return;
+    }
+
+    getRolePermissions(req.user.roleName)
+      .then((granted) => {
+        const allowed = options.some((permission) => granted.has(permission));
         next(allowed ? undefined : ApiError.forbidden("You do not have permission to perform this action"));
       })
       .catch(next);

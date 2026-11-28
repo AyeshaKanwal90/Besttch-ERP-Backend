@@ -122,7 +122,7 @@ describe("GET /api/auth/me", () => {
     const res = await request(app).get("/api/auth/me").set("Cookie", makeAuthCookie(FAKE_CLIENT));
 
     expect(res.status).toBe(200);
-    expect(res.body.data.permissions).toEqual(["crm.contacts.view.own", "shipments.view.own", "invoices.view.own", "accounts.view.own", "support.create.own"]);
+    expect(res.body.data.permissions).toEqual(["shipments.view.own", "invoices.view.own", "accounts.view.own", "support.create.own"]);
   });
 
   it("rejects a request without a token", async () => {
