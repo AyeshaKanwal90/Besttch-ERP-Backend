@@ -3,8 +3,16 @@ import { asyncHandler } from "../utils/asyncHandler";
 import { paginated, success } from "../utils/apiResponse";
 import { idParam } from "../utils/params";
 import { parseOrThrow } from "../validators/validate";
-import { createInvoiceSchema, listInvoicesQuerySchema, updateInvoiceSchema } from "../validators/invoices.validator";
+import {
+  cancelInvoiceSchema,
+  createInvoiceSchema,
+  listInvoicesQuerySchema,
+  markPaidSchema,
+  paymentSchema,
+  updateInvoiceSchema,
+} from "../validators/invoices.validator";
 import * as invoicesService from "../services/invoices.service";
+import * as paymentsService from "../services/payments.service";
 
 export const list = asyncHandler(async (req: Request, res: Response) => {
   const { per_page, ...query } = parseOrThrow(listInvoicesQuerySchema, req.query);
@@ -38,4 +46,22 @@ export const issue = asyncHandler(async (req: Request, res: Response) => {
 export const remove = asyncHandler(async (req: Request, res: Response) => {
   await invoicesService.deleteInvoice(idParam(req));
   success(res, null, "Invoice deleted");
+});
+
+export const addPayment = asyncHandler(async (req: Request, res: Response) => {
+  const id = idParam(req);
+  const input = parseOrThrow(paymentSchema, req.body);
+  success(res, await paymentsService.recordPayment(id, input, req.user!.id), "Payment recorded", 201);
+});
+
+export const markPaid = asyncHandler(async (req: Request, res: Response) => {
+  const id = idParam(req);
+  const input = parseOrThrow(markPaidSchema, req.body ?? {});
+  success(res, await paymentsService.markPaid(id, input, req.user!.id), "Invoice marked as paid");
+});
+
+export const cancel = asyncHandler(async (req: Request, res: Response) => {
+  const id = idParam(req);
+  const { reason } = parseOrThrow(cancelInvoiceSchema, req.body ?? {});
+  success(res, await paymentsService.cancelInvoice(id, reason, req.user!.id), "Invoice cancelled");
 });

@@ -144,4 +144,95 @@ router.delete("/:id", requireAuth, requirePermission("invoices.delete"), invoice
  */
 router.post("/:id/issue", requireAuth, canManage, invoicesController.issue);
 
+/**
+ * @openapi
+ * /invoices/{id}/payments:
+ *   post:
+ *     tags:
+ *       - Invoices
+ *     summary: Record a payment
+ *     description: >
+ *       Requires `invoices.mark_paid`. Sent or overdue invoices only (draft,
+ *       paid and cancelled answer 422). An amount above the balance due
+ *       answers 422. Reaching the total sets status paid and paidAt.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [amount, method]
+ *             properties:
+ *               amount: { type: number }
+ *               method: { type: string, enum: [cash, bank_transfer, card, check, other] }
+ *               paidAt: { type: string, format: date-time }
+ *               reference: { type: string }
+ *               notes: { type: string }
+ *     responses:
+ *       201:
+ *         description: Payment recorded (InvoiceDetail)
+ *       409:
+ *         description: The invoice changed at the same time; try again
+ *       422:
+ *         description: Validation failed, overpayment or wrong status
+ */
+router.post("/:id/payments", requireAuth, requirePermission("invoices.mark_paid"), invoicesController.addPayment);
+
+/**
+ * @openapi
+ * /invoices/{id}/mark-paid:
+ *   post:
+ *     tags:
+ *       - Invoices
+ *     summary: Record a payment for the whole balance due
+ *     description: Requires `invoices.mark_paid`. method defaults to bank_transfer.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               method: { type: string, enum: [cash, bank_transfer, card, check, other] }
+ *               paidAt: { type: string, format: date-time }
+ *               reference: { type: string }
+ *     responses:
+ *       200:
+ *         description: Invoice paid (InvoiceDetail)
+ *       422:
+ *         description: Wrong status
+ */
+router.post("/:id/mark-paid", requireAuth, requirePermission("invoices.mark_paid"), invoicesController.markPaid);
+
+/**
+ * @openapi
+ * /invoices/{id}/cancel:
+ *   post:
+ *     tags:
+ *       - Invoices
+ *     summary: Cancel an invoice
+ *     description: >
+ *       Requires `invoices.manage`. Drafts, and sent / overdue invoices with
+ *       nothing paid. Paid, cancelled or part-paid invoices answer 422. The
+ *       reason goes in the status history.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               reason: { type: string }
+ *     responses:
+ *       200:
+ *         description: Invoice cancelled (InvoiceDetail)
+ *       422:
+ *         description: The invoice can not be cancelled
+ */
+router.post("/:id/cancel", requireAuth, canManage, invoicesController.cancel);
+
 export default router;

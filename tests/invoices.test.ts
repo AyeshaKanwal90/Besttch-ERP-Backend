@@ -27,6 +27,9 @@ describe("invoice access", () => {
     ["post", "/api/invoices"],
     ["patch", "/api/invoices/1"],
     ["post", "/api/invoices/1/issue"],
+    ["post", "/api/invoices/1/payments"],
+    ["post", "/api/invoices/1/mark-paid"],
+    ["post", "/api/invoices/1/cancel"],
     ["delete", "/api/invoices/1"],
   ] as const)("answers 403 to clients on %s %s", async (method, path) => {
     const res = await request(app)[method](path).set(as(FAKE_CLIENT)).send({});
@@ -43,9 +46,12 @@ describe("invoice access", () => {
       request(app).post("/api/invoices").set(as(FAKE_STAFF)).send({ companyId: 1 }),
       request(app).patch("/api/invoices/1").set(as(FAKE_STAFF)).send({}),
       request(app).post("/api/invoices/1/issue").set(as(FAKE_STAFF)),
+      request(app).post("/api/invoices/1/payments").set(as(FAKE_STAFF)).send({ amount: 1, method: "cash" }),
+      request(app).post("/api/invoices/1/mark-paid").set(as(FAKE_STAFF)),
+      request(app).post("/api/invoices/1/cancel").set(as(FAKE_STAFF)),
       request(app).delete("/api/invoices/1").set(as(FAKE_STAFF)),
     ]);
-    expect(writes.map((r) => r.status)).toEqual(Array(4).fill(403));
+    expect(writes.map((r) => r.status)).toEqual(Array(7).fill(403));
   });
 
   it("does not let admins delete invoices", async () => {
