@@ -11,6 +11,7 @@ import stockMovementsRoutes from "./stockMovements.routes";
 import stockAdjustmentsRoutes from "./stockAdjustments.routes";
 import { inventoryRouter, reportsRouter } from "./inventoryReports.routes";
 import crmRoutes from "./crm.routes";
+import settingsRoutes from "./settings.routes";
 const router = Router();
 
 router.use("/auth", authRoutes);
@@ -26,4 +27,5 @@ router.use("/stock-adjustments", stockAdjustmentsRoutes);
 router.use("/inventory", inventoryRouter);
 router.use("/reports", reportsRouter);
 router.use("/crm", crmRoutes);
+router.use("/settings", settingsRoutes);
 export default router;

@@ -78,6 +78,22 @@ const swaggerOptions: swaggerJsdoc.Options = {
         description: "Companies, contacts, leads, deals, tasks, activities and CRM reports",
       },
       {
+        name: "Settings",
+        description: "Business settings: tax rate, payment terms and the invoice header",
+      },
+      {
+        name: "Orders",
+        description: "Sales orders: confirm against stock, fulfil (marks items sold), cancel",
+      },
+      {
+        name: "Invoices",
+        description: "Invoices, payments, PDF and email, CSV export",
+      },
+      {
+        name: "Accounts",
+        description: "Invoiced, paid and outstanding balances",
+      },
+      {
         name: "Health",
         description: "Server health",
       },
