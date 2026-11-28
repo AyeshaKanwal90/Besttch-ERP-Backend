@@ -22,6 +22,8 @@ export interface MovementInput {
   reference?: string | null;
   note?: string | null;
   adjustmentId?: number | null;
+  /** Set when the movement came from fulfilling an order. */
+  orderId?: number | null;
 }
 
 export async function recordMovements(tx: Prisma.TransactionClient, movements: MovementInput[]) {
@@ -40,6 +42,7 @@ export async function recordMovements(tx: Prisma.TransactionClient, movements: M
       reference: m.reference ?? null,
       note: m.note ?? null,
       adjustmentId: m.adjustmentId ?? null,
+      orderId: m.orderId ?? null,
     })),
   });
 }
@@ -59,6 +62,7 @@ export const movementSelect = {
   item: { select: { id: true, itemCode: true, serialNumber: true } },
   user: { select: { id: true, name: true } },
   adjustmentId: true,
+  orderId: true,
 } satisfies Prisma.StockMovementSelect;
 
 export interface ListMovementsParams {

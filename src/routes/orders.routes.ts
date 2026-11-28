@@ -127,4 +127,57 @@ router.patch("/:id", requireAuth, canManage, ordersController.update);
  */
 router.post("/:id/cancel", requireAuth, canManage, ordersController.cancel);
 
+/**
+ * @openapi
+ * /orders/{id}/confirm:
+ *   post:
+ *     tags:
+ *       - Orders
+ *     summary: Confirm a draft order against stock
+ *     description: >
+ *       Requires `orders.manage`. Each product's requested quantity (summed
+ *       over its lines) must be <= available (in stock minus other
+ *       confirmed orders). Otherwise 422 "Not enough stock" with errors
+ *       keyed `lines.<index>`: ["Only N available"]. Empty orders answer 422.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200:
+ *         description: Order confirmed
+ *       422:
+ *         description: Not a draft, empty, or not enough stock
+ */
+router.post("/:id/confirm", requireAuth, canManage, ordersController.confirm);
+
+/**
+ * @openapi
+ * /orders/{id}/fulfil:
+ *   post:
+ *     tags:
+ *       - Orders
+ *     summary: Fulfil a confirmed order
+ *     description: >
+ *       Requires `orders.fulfil`. In one transaction picks in-stock items for
+ *       every line (the given warehouse first, then the oldest items), marks
+ *       them sold at the line's unit price, writes an out/sale stock
+ *       movement per item with orderId, and stores the item ids on the line.
+ *       If stock ran out since confirming, 422 and nothing changes. Only one
+ *       of two concurrent fulfils wins.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               warehouseId: { type: integer }
+ *     responses:
+ *       200:
+ *         description: Order fulfilled
+ *       422:
+ *         description: Not confirmed, or not enough stock
+ */
+router.post("/:id/fulfil", requireAuth, requirePermission("orders.fulfil"), ordersController.fulfil);
+
 export default router;

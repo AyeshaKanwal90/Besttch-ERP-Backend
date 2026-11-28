@@ -6,6 +6,7 @@ import { parseOrThrow } from "../validators/validate";
 import {
   cancelOrderSchema,
   createOrderSchema,
+  fulfilOrderSchema,
   listOrdersQuerySchema,
   updateOrderSchema,
 } from "../validators/orders.validator";
@@ -36,4 +37,14 @@ export const cancel = asyncHandler(async (req: Request, res: Response) => {
   const id = idParam(req);
   const { reason } = parseOrThrow(cancelOrderSchema, req.body ?? {});
   success(res, await ordersService.cancelOrder(id, reason), "Order cancelled");
+});
+
+export const confirm = asyncHandler(async (req: Request, res: Response) => {
+  success(res, await ordersService.confirmOrder(idParam(req)), "Order confirmed");
+});
+
+export const fulfil = asyncHandler(async (req: Request, res: Response) => {
+  const id = idParam(req);
+  const { warehouseId } = parseOrThrow(fulfilOrderSchema, req.body ?? {});
+  success(res, await ordersService.fulfilOrder(id, { warehouseId, userId: req.user!.id }), "Order fulfilled");
 });

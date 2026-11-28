@@ -5,6 +5,7 @@ import { lineTotal, roundMoney, sumMoney } from "../utils/money";
 import { pageMeta } from "./crmAccess";
 import { formatOrder, formatOrderDetail, orderDetailSelect, orderSelect } from "./erpFormat";
 import { nextNumber } from "./numbering.service";
+import { MovementInput, recordMovements } from "./stockMovements.service";
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | typeof prisma;
@@ -250,4 +251,156 @@ export async function cancelOrder(id: number, reason?: string | null) {
   });
   if (claimed.count !== 1) await refuse(prisma, id, "cancel");
   return getOrder(id);
+}
+
+// Serialises the stock checks of confirm and fulfil, so two orders can't
+// both reserve or take the last units. Held until the transaction ends.
+const STOCK_LOCK_KEY = 72_410_001;
+
+async function lockStock(tx: Tx) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${STOCK_LOCK_KEY}::bigint)`;
+}
+
+function notEnoughStock(errors: Record<string, string[]>): never {
+  throw ApiError.unprocessable("Not enough stock", errors);
+}
+
+/**
+ * Draft -> confirmed. Every product's requested quantity (summed over its
+ * lines) must fit in what's available: in-stock units minus the
+ * quantities on other confirmed orders.
+ */
+export async function confirmOrder(id: number) {
+  return prisma.$transaction(async (tx) => {
+    await lockStock(tx);
+    const claimed = await tx.order.updateMany({
+      where: { id, status: "draft" },
+      data: { status: "confirmed", confirmedAt: new Date() },
+    });
+    if (claimed.count !== 1) await refuse(tx, id, "confirm");
+
+    const lines = await tx.orderLine.findMany({
+      where: { orderId: id },
+      select: { productId: true, quantity: true },
+      orderBy: { id: "asc" },
+    });
+    if (!lines.length) throw ApiError.unprocessable("Add at least one line before confirming the order");
+
+    const requested = new Map<number, number>();
+    for (const line of lines) requested.set(line.productId, (requested.get(line.productId) ?? 0) + line.quantity);
+
+    const stock = await stockFor(tx, [...requested.keys()], id);
+    const errors: Record<string, string[]> = {};
+    lines.forEach((line, index) => {
+      const available = stock.get(line.productId)?.available ?? 0;
+      if (requested.get(line.productId)! > available) errors[`lines.${index}`] = [`Only ${available} available`];
+    });
+    if (Object.keys(errors).length) notEnoughStock(errors);
+
+    return getOrder(id, tx);
+  });
+}
+
+/** In-stock items of a product: the preferred warehouse first, then the oldest. */
+async function pickItems(tx: Tx, productId: number, quantity: number, warehouseId: number | null, taken: Set<number>) {
+  const select = { id: true, warehouseId: true } as const;
+  const orderBy = [{ createdAt: "asc" as const }, { id: "asc" as const }];
+
+  const preferred = warehouseId
+    ? await tx.item.findMany({
+        where: { productId, status: "in_stock", warehouseId, id: { notIn: [...taken] } },
+        select,
+        orderBy,
+        take: quantity,
+      })
+    : [];
+  if (preferred.length >= quantity) return preferred;
+
+  const others = await tx.item.findMany({
+    where: {
+      productId,
+      status: "in_stock",
+      id: { notIn: [...taken, ...preferred.map((item) => item.id)] },
+      ...(warehouseId ? { warehouseId: { not: warehouseId } } : {}),
+    },
+    select,
+    orderBy,
+    take: quantity - preferred.length,
+  });
+  return [...preferred, ...others];
+}
+
+/**
+ * Confirmed -> fulfilled, in one transaction: picks in-stock items for
+ * every line, marks them sold at the line's unit price, writes an
+ * out/sale stock movement per item and stores the item ids on the line.
+ * If stock ran out since the order was confirmed nothing changes.
+ */
+export async function fulfilOrder(id: number, options: { warehouseId?: number | null; userId: number }) {
+  const warehouseId = options.warehouseId ?? null;
+  if (warehouseId) {
+    const warehouse = await prisma.warehouse.findUnique({ where: { id: warehouseId }, select: { id: true } });
+    if (!warehouse) invalid("warehouseId", "Warehouse does not exist");
+  }
+
+  return prisma.$transaction(
+    async (tx) => {
+      await lockStock(tx);
+      const claimed = await tx.order.updateMany({
+        where: { id, status: "confirmed" },
+        data: { status: "fulfilled", fulfilledAt: new Date() },
+      });
+      if (claimed.count !== 1) await refuse(tx, id, "fulfil");
+
+      const order = await tx.order.findUniqueOrThrow({
+        where: { id },
+        select: {
+          orderNumber: true,
+          lines: { select: { id: true, productId: true, quantity: true, unitPrice: true }, orderBy: { id: "asc" } },
+        },
+      });
+
+      const taken = new Set<number>();
+      const errors: Record<string, string[]> = {};
+      const picks: { line: (typeof order.lines)[number]; items: { id: number; warehouseId: number }[] }[] = [];
+      for (const [index, line] of order.lines.entries()) {
+        const items = await pickItems(tx, line.productId, line.quantity, warehouseId, taken);
+        if (items.length < line.quantity) errors[`lines.${index}`] = [`Only ${items.length} in stock`];
+        items.forEach((item) => taken.add(item.id));
+        picks.push({ line, items });
+      }
+      if (Object.keys(errors).length) notEnoughStock(errors);
+
+      const movements: MovementInput[] = [];
+      for (const { line, items } of picks) {
+        const ids = items.map((item) => item.id);
+        const sold = await tx.item.updateMany({
+          where: { id: { in: ids }, status: "in_stock" },
+          data: { status: "sold", price: line.unitPrice },
+        });
+        if (sold.count !== ids.length) {
+          throw ApiError.conflict("Stock changed while the order was being fulfilled. Try again.");
+        }
+        await tx.orderLine.update({ where: { id: line.id }, data: { itemIds: ids } });
+
+        for (const item of items) {
+          movements.push({
+            productId: line.productId,
+            warehouseId: item.warehouseId,
+            itemId: item.id,
+            type: "out",
+            reason: "sale",
+            quantity: 1,
+            userId: options.userId,
+            reference: order.orderNumber,
+            orderId: id,
+          });
+        }
+      }
+      await recordMovements(tx, movements);
+
+      return getOrder(id, tx);
+    },
+    { timeout: 30000 }
+  );
 }

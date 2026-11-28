@@ -30,19 +30,22 @@ describe("order access", () => {
     ["get", "/api/orders/1"],
     ["post", "/api/orders"],
     ["patch", "/api/orders/1"],
+    ["post", "/api/orders/1/confirm"],
+    ["post", "/api/orders/1/fulfil"],
     ["post", "/api/orders/1/cancel"],
   ] as const)("answers 403 to clients on %s %s", async (method, path) => {
     const res = await request(app)[method](path).set(as(FAKE_CLIENT)).send({});
     expect(res.status).toBe(403);
   });
 
-  it("does not let staff create, edit or cancel orders", async () => {
+  it("does not let staff create, edit, confirm or cancel orders", async () => {
     const results = await Promise.all([
       request(app).post("/api/orders").set(as(FAKE_STAFF)).send({ companyId: 1 }),
       request(app).patch("/api/orders/1").set(as(FAKE_STAFF)).send({ notes: "x" }),
+      request(app).post("/api/orders/1/confirm").set(as(FAKE_STAFF)),
       request(app).post("/api/orders/1/cancel").set(as(FAKE_STAFF)),
     ]);
-    expect(results.map((r) => r.status)).toEqual([403, 403, 403]);
+    expect(results.map((r) => r.status)).toEqual([403, 403, 403, 403]);
   });
 });
 
@@ -215,5 +218,100 @@ describe("POST /api/orders/:id/cancel", () => {
 
     expect(res.status).toBe(422);
     expect(res.body.message).toBe("Fulfilled orders can't be cancelled");
+  });
+});
+
+describe("POST /api/orders/:id/confirm", () => {
+  it("confirms when every product fits in the available stock", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 1 });
+    db.orderLine.findMany.mockResolvedValue([{ productId: 6, quantity: 4 }, { productId: 6, quantity: 6 }]);
+    db.orderLine.groupBy.mockResolvedValue([]);
+    db.order.findUnique.mockResolvedValue(orderRow({ status: "confirmed" }));
+
+    const res = await request(app).post("/api/orders/1/confirm").set(as(FAKE_ADMIN));
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe("confirmed");
+    expect(db.order.updateMany.mock.calls[0][0].where).toEqual({ id: 1, status: "draft" });
+    expect(db.$executeRaw).toHaveBeenCalled();
+  });
+
+  it("refuses with per-line errors when quantities summed per product exceed what is available", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 1 });
+    // Product 5: 4 in stock, 3 held by another confirmed order -> 1 available.
+    db.orderLine.findMany.mockResolvedValue([{ productId: 5, quantity: 1 }, { productId: 6, quantity: 2 }, { productId: 5, quantity: 1 }]);
+
+    const res = await request(app).post("/api/orders/1/confirm").set(as(FAKE_ADMIN));
+
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ message: "Not enough stock", errors: { "lines.0": ["Only 1 available"], "lines.2": ["Only 1 available"] } });
+    expect(res.body.errors["lines.1"]).toBeUndefined();
+  });
+
+  it("refuses empty orders and orders that aren't drafts", async () => {
+    db.order.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    db.orderLine.findMany.mockResolvedValue([]);
+    db.order.findUnique.mockResolvedValue({ status: "fulfilled" });
+
+    const empty = await request(app).post("/api/orders/1/confirm").set(as(FAKE_ADMIN));
+    const done = await request(app).post("/api/orders/1/confirm").set(as(FAKE_ADMIN));
+
+    expect(empty.status).toBe(422);
+    expect(empty.body.message).toMatch(/at least one line/);
+    expect(done.status).toBe(422);
+    expect(done.body.message).toMatch(/Only draft orders can be confirmed/);
+  });
+});
+
+describe("POST /api/orders/:id/fulfil", () => {
+  const lines = [{ id: 11, productId: 5, quantity: 2, unitPrice: new Prisma.Decimal("1149.00") }];
+
+  it("lets staff fulfil: items sold at the line price with out/sale movements carrying orderId", async () => {
+    db.warehouse.findUnique.mockResolvedValue({ id: 2 });
+    db.order.updateMany.mockResolvedValue({ count: 1 });
+    db.order.findUniqueOrThrow.mockResolvedValue({ orderNumber: "ORD-2026-0001", lines });
+    db.item.findMany
+      .mockResolvedValueOnce([{ id: 31, warehouseId: 2 }]) // preferred warehouse
+      .mockResolvedValueOnce([{ id: 32, warehouseId: 1 }]); // then the oldest elsewhere
+    db.item.updateMany.mockResolvedValue({ count: 2 });
+    db.order.findUnique.mockResolvedValue(orderRow({ status: "fulfilled" }));
+
+    const res = await request(app).post("/api/orders/1/fulfil").set(as(FAKE_STAFF)).send({ warehouseId: 2 });
+
+    expect(res.status).toBe(200);
+    expect(db.order.updateMany.mock.calls[0][0].where).toEqual({ id: 1, status: "confirmed" });
+    expect(db.item.findMany.mock.calls[0][0].where).toMatchObject({ productId: 5, status: "in_stock", warehouseId: 2 });
+    expect(db.item.findMany.mock.calls[1][0].where).toMatchObject({ warehouseId: { not: 2 }, id: { notIn: [31] } });
+    expect(db.item.updateMany.mock.calls[0][0]).toEqual({
+      where: { id: { in: [31, 32] }, status: "in_stock" },
+      data: { status: "sold", price: lines[0].unitPrice },
+    });
+    expect(db.orderLine.update).toHaveBeenCalledWith({ where: { id: 11 }, data: { itemIds: [31, 32] } });
+    const movements = db.stockMovement.createMany.mock.calls[0][0].data;
+    expect(movements).toHaveLength(2);
+    expect(movements[0]).toMatchObject({ itemId: 31, warehouseId: 2, type: "out", reason: "sale", quantity: 1, orderId: 1, userId: FAKE_STAFF.id, reference: "ORD-2026-0001" });
+  });
+
+  it("changes nothing when stock ran out since the order was confirmed", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 1 });
+    db.order.findUniqueOrThrow.mockResolvedValue({ orderNumber: "ORD-2026-0001", lines });
+    db.item.findMany.mockResolvedValue([{ id: 31, warehouseId: 1 }]);
+
+    const res = await request(app).post("/api/orders/1/fulfil").set(as(FAKE_ADMIN));
+
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toEqual({ "lines.0": ["Only 1 in stock"] });
+    expect(db.item.updateMany).not.toHaveBeenCalled();
+    expect(db.stockMovement.createMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses orders that aren't confirmed", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 0 });
+    db.order.findUnique.mockResolvedValue({ status: "draft" });
+
+    const res = await request(app).post("/api/orders/1/fulfil").set(as(FAKE_ADMIN));
+
+    expect(res.status).toBe(422);
+    expect(res.body.message).toMatch(/Only confirmed orders can be fulfilled/);
   });
 });
