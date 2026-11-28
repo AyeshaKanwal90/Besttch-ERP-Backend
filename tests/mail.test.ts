@@ -47,6 +47,30 @@ describe("sendMail", () => {
     log.mockRestore();
   });
 
+  it("mentions attachments in the console copy", async () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => undefined);
+    const { sendMail } = loadMailService({ SMTP_HOST: undefined });
+
+    await sendMail({
+      ...MESSAGE,
+      attachments: [{ filename: "INV-2026-0001.pdf", content: Buffer.alloc(2048), contentType: "application/pdf" }],
+    });
+
+    const printed = log.mock.calls.map((call) => String(call[0])).join("\n");
+    expect(printed).toContain("Attachments: INV-2026-0001.pdf (application/pdf, 2.0 KB)");
+    log.mockRestore();
+  });
+
+  it("passes attachments to SMTP", async () => {
+    const { sendMail } = loadMailService({ SMTP_HOST: "smtp.example.com" });
+    sendMailMock.mockResolvedValue({});
+    const attachments = [{ filename: "a.pdf", content: Buffer.from("%PDF"), contentType: "application/pdf" }];
+
+    await sendMail({ ...MESSAGE, attachments });
+
+    expect(sendMailMock.mock.calls[0][0].attachments).toEqual(attachments);
+  });
+
   it("sends over SMTP when configured", async () => {
     const { sendMail } = loadMailService({
       SMTP_HOST: "smtp.example.com",

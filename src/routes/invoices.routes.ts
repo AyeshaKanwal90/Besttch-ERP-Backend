@@ -169,6 +169,36 @@ router.get("/:id/pdf", requireAuth, canView, invoicesController.pdf);
 
 /**
  * @openapi
+ * /invoices/{id}/send:
+ *   post:
+ *     tags:
+ *       - Invoices
+ *     summary: Email the invoice PDF
+ *     description: >
+ *       Requires `invoices.manage`. `to` defaults to the billing contact's
+ *       email, then the company email (none: 422). A draft is issued first
+ *       (number assigned). Sent / overdue invoices can be re-sent (history
+ *       note "Re-sent to x"). Paid and cancelled invoices answer 422.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               to: { type: string, format: email }
+ *               message: { type: string }
+ *     responses:
+ *       200:
+ *         description: Invoice sent (InvoiceDetail)
+ *       422:
+ *         description: No recipient, nothing to bill, or wrong status
+ */
+router.post("/:id/send", requireAuth, canManage, invoicesController.send);
+
+/**
+ * @openapi
  * /invoices/{id}/payments:
  *   post:
  *     tags:

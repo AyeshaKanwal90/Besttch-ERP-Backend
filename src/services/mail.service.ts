@@ -1,11 +1,23 @@
 import nodemailer, { Transporter } from "nodemailer";
 import { env } from "../config/env";
 
+export interface MailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
+}
+
 export interface MailMessage {
   to: string;
   subject: string;
   text: string;
   html?: string;
+  attachments?: MailAttachment[];
+}
+
+function describeAttachment(attachment: MailAttachment) {
+  const kb = (attachment.content.length / 1024).toFixed(1);
+  return `${attachment.filename} (${attachment.contentType ?? "application/octet-stream"}, ${kb} KB)`;
 }
 
 let transporter: Transporter | null = null;
@@ -36,6 +48,9 @@ export async function sendMail(message: MailMessage): Promise<void> {
         `From:    ${env.mailFrom}`,
         `To:      ${message.to}`,
         `Subject: ${message.subject}`,
+        ...(message.attachments?.length
+          ? [`Attachments: ${message.attachments.map(describeAttachment).join(", ")}`]
+          : []),
         "",
         message.text,
         "───────────────────────────────────────────────────────",

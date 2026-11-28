@@ -9,11 +9,13 @@ import {
   listInvoicesQuerySchema,
   markPaidSchema,
   paymentSchema,
+  sendInvoiceSchema,
   updateInvoiceSchema,
 } from "../validators/invoices.validator";
 import * as invoicesService from "../services/invoices.service";
 import * as paymentsService from "../services/payments.service";
 import { buildInvoicePdf } from "../services/invoicePdf.service";
+import { sendInvoice } from "../services/invoiceSend.service";
 
 export const list = asyncHandler(async (req: Request, res: Response) => {
   const { per_page, ...query } = parseOrThrow(listInvoicesQuerySchema, req.query);
@@ -73,4 +75,10 @@ export const pdf = asyncHandler(async (req: Request, res: Response) => {
   res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
   res.setHeader("Content-Length", body.length);
   res.status(200).end(body);
+});
+
+export const send = asyncHandler(async (req: Request, res: Response) => {
+  const id = idParam(req);
+  const input = parseOrThrow(sendInvoiceSchema, req.body ?? {});
+  success(res, await sendInvoice(id, input, req.user!.id), "Invoice sent");
 });
