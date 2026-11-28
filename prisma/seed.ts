@@ -1,4 +1,5 @@
-import { PrismaClient } from "@prisma/client";
+import { randomUUID } from "crypto";
+import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS } from "../src/constants/permissions";
 
@@ -122,6 +123,18 @@ async function main() {
     });
   }
 
+  if (process.env.SEED_DEMO_INVENTORY === "false") {
+    console.log("Skipping inventory demo data (SEED_DEMO_INVENTORY=false).");
+  } else {
+    await seedInventoryDemo();
+  }
+
+  if (process.env.SEED_DEMO_CRM === "false") {
+    console.log("Skipping CRM demo data (SEED_DEMO_CRM=false).");
+  } else {
+    await seedCrmDemo();
+  }
+
   console.log("\nSeed complete.\n");
   console.log("========================================");
   console.log(" Seeded admin login");
@@ -133,6 +146,230 @@ async function main() {
 
 function slugify(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "");
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS);
+
+async function userIdByEmail(email: string) {
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  return user?.id ?? null;
+}
+
+/**
+ * Two warehouses, three categories and six products with stock. Items are
+ * received the way the app does it (one item plus one "receive" stock
+ * movement per unit), so movements, stock levels and valuation all work.
+ * Exactly one product (the monitor) sits at its reorder level, so the
+ * low-stock list has something to show. Only runs on an empty catalogue.
+ */
+async function seedInventoryDemo() {
+  const [products, warehouses, categories] = await Promise.all([
+    prisma.product.count(),
+    prisma.warehouse.count(),
+    prisma.category.count(),
+  ]);
+  if (products || warehouses || categories) {
+    console.log("Inventory already has data; skipping the inventory demo set.");
+    return;
+  }
+
+  console.log("Seeding inventory demo data...");
+  const adminId = await userIdByEmail("admin@besttech.com");
+
+  await prisma.$transaction(async (tx) => {
+    const main = await tx.warehouse.create({
+      data: { name: "Main Warehouse", code: "MAIN", address: "12 Industrial Park Road, Springfield" },
+    });
+    const store = await tx.warehouse.create({
+      data: { name: "Downtown Store", code: "DTWN", address: "48 Market Street, Springfield" },
+    });
+
+    const computers = await tx.category.create({ data: { name: "Computers", slug: "computers" } });
+    const laptops = await tx.category.create({ data: { name: "Laptops", slug: "laptops", parentId: computers.id } });
+    const accessories = await tx.category.create({ data: { name: "Accessories", slug: "accessories" } });
+
+    const catalogue = [
+      { sku: "LAP-DL5440", barcode: "880000000011", name: "Dell Latitude 5440 Laptop", categoryId: laptops.id, unitPrice: 1149, reorderLevel: 3, serial: "DL5440", stock: [[main.id, 5], [store.id, 2]] },
+      { sku: "LAP-TPE14", barcode: "880000000028", name: "Lenovo ThinkPad E14", categoryId: laptops.id, unitPrice: 1049, reorderLevel: 2, serial: "TPE14", stock: [[main.id, 3], [store.id, 1]] },
+      { sku: "DSK-HP400", barcode: "880000000035", name: "HP ProDesk 400 Desktop", categoryId: computers.id, unitPrice: 799, reorderLevel: 2, serial: "HP400", stock: [[main.id, 4]] },
+      { sku: "ACC-MXM3S", barcode: "880000000042", name: "Logitech MX Master 3S Mouse", categoryId: accessories.id, unitPrice: 99, reorderLevel: 5, serial: null, stock: [[main.id, 8], [store.id, 4]] },
+      // 3 in stock against a reorder level of 4: the low-stock example.
+      { sku: "ACC-P2723", barcode: "880000000059", name: "Dell 27\" Monitor P2723D", categoryId: accessories.id, unitPrice: 329, reorderLevel: 4, serial: "P2723", stock: [[main.id, 2], [store.id, 1]] },
+      { sku: "ACC-DOCK", barcode: "880000000066", name: "USB-C Docking Station", categoryId: accessories.id, unitPrice: 189, reorderLevel: 0, serial: null, stock: [[main.id, 6]] },
+    ] as const;
+
+    for (const entry of catalogue) {
+      const product = await tx.product.create({
+        data: {
+          sku: entry.sku,
+          barcode: entry.barcode,
+          name: entry.name,
+          unit: "piece",
+          categoryId: entry.categoryId,
+          unitPrice: entry.unitPrice,
+          reorderLevel: entry.reorderLevel,
+        },
+      });
+
+      let unit = 0;
+      for (const [warehouseId, count] of entry.stock) {
+        for (let n = 0; n < count; n++) {
+          unit += 1;
+          const item = await tx.item.create({
+            data: {
+              itemCode: `BT-${randomUUID()}`,
+              name: product.name,
+              serialNumber: entry.serial ? `${entry.serial}-${String(unit).padStart(4, "0")}` : null,
+              price: product.unitPrice,
+              productId: product.id,
+              warehouseId,
+              status: "in_stock",
+            },
+          });
+          await tx.stockMovement.create({
+            data: {
+              productId: product.id,
+              warehouseId,
+              itemId: item.id,
+              type: "in",
+              reason: "receive",
+              quantity: 1,
+              userId: adminId,
+              reference: "opening-stock",
+              note: "Opening stock",
+            },
+          });
+        }
+      }
+    }
+  }, { timeout: 60000 });
+
+  console.log("  2 warehouses, 3 categories, 6 products with stock");
+}
+
+/**
+ * A small CRM demo set: companies, contacts, leads across sources and
+ * statuses, deals across the pipeline, tasks (some due today or overdue)
+ * and timeline activities. Several records belong to Diego Fernandez
+ * (staff) so staff scoping can be tried out. Only runs while every CRM
+ * table is empty, so re-seeding never duplicates it.
+ */
+async function seedCrmDemo() {
+  const counts = await Promise.all([
+    prisma.company.count(),
+    prisma.contact.count(),
+    prisma.lead.count(),
+    prisma.deal.count(),
+    prisma.task.count(),
+    prisma.activity.count(),
+  ]);
+  if (counts.some((count) => count > 0)) {
+    console.log("CRM already has data; skipping the CRM demo set.");
+    return;
+  }
+
+  const [adminId, diego, priya, liam, noah] = await Promise.all([
+    userIdByEmail("admin@besttech.com"),
+    userIdByEmail("diego.fernandez@besttech.com"),
+    userIdByEmail("priya.sharma@besttech.com"),
+    userIdByEmail("liam.o.connor@besttech.com"),
+    userIdByEmail("noah.williams@clientmail.com"),
+  ]);
+  if (!adminId || !diego || !priya || !liam) {
+    console.log("Demo users are missing; skipping the CRM demo set.");
+    return;
+  }
+
+  console.log("Seeding CRM demo data...");
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const dueToday = new Date(today);
+  dueToday.setHours(new Date().getHours() < 16 ? 17 : 23, 30, 0, 0);
+
+  await prisma.$transaction(async (tx) => {
+    const northwind = await tx.company.create({
+      data: { name: "Northwind Traders", industry: "Retail", email: "office@northwind.example", phone: "+1-555-0300", address: "200 Harbour Way, Springfield", website: "https://northwind.example", ownerId: diego },
+    });
+    const globex = await tx.company.create({
+      data: { name: "Globex Logistics", industry: "Logistics", email: "info@globex.example", phone: "+1-555-0310", address: "5 Freight Lane, Shelbyville", website: "https://globex.example", ownerId: priya },
+    });
+    const initech = await tx.company.create({
+      data: { name: "Initech Solutions", industry: "Software", email: "hello@initech.example", phone: "+1-555-0320", website: "https://initech.example", notes: "Prefers quotes in PDF." },
+    });
+
+    const contact = (domain: string, data: Omit<Prisma.ContactUncheckedCreateInput, "email" | "phone">) =>
+      tx.contact.create({
+        data: {
+          ...data,
+          email: `${data.firstName}.${data.lastName}@${domain}`.toLowerCase(),
+          phone: `+1-555-04${10 + data.firstName.length}`,
+        },
+      });
+
+    const maria = await contact("northwind.example", { firstName: "Maria", lastName: "Lopez", jobTitle: "Purchasing Manager", companyId: northwind.id, ownerId: diego, notes: "Prefers email over calls." });
+    const james = await contact("northwind.example", { firstName: "James", lastName: "Turner", jobTitle: "IT Director", companyId: northwind.id, ownerId: diego });
+    const hannah = await contact("globex.example", { firstName: "Hannah", lastName: "Becker", jobTitle: "Operations Lead", companyId: globex.id, ownerId: priya });
+    const omar = await contact("globex.example", { firstName: "Omar", lastName: "Haddad", jobTitle: "CFO", companyId: globex.id, ownerId: liam });
+    const chloe = await contact("initech.example", { firstName: "Chloe", lastName: "Martin", jobTitle: "CTO", companyId: initech.id, ownerId: diego });
+    // Linked to the client portal user Noah Williams.
+    const noahContact = await contact("initech.example", { firstName: "Noah", lastName: "Williams", jobTitle: "Office Manager", companyId: initech.id, ownerId: null, userId: noah });
+
+    const lead = (data: Prisma.LeadUncheckedCreateInput) => tx.lead.create({ data });
+
+    const samLead = await lead({ name: "Sam Carter", email: "sam.carter@acme.example", phone: "+1-555-0501", companyName: "Acme Corp", service: "Managed IT support", message: "We have 25 staff and need ongoing IT support.", source: "website", status: "new", assignedToId: diego, createdAt: daysFromNow(-1) });
+    const lilyLead = await lead({ name: "Lily Evans", email: "lily@brightside.example", companyName: "Brightside Dental", service: "Network setup", source: "referral", status: "contacted", assignedToId: diego, createdAt: daysFromNow(-4) });
+    const tomLead = await lead({ name: "Tom Reed", email: "tom.reed@harbor.example", phone: "+1-555-0503", companyName: "Harbor Freight Co", service: "Barcode scanners", source: "phone", status: "qualified", assignedToId: priya, createdAt: daysFromNow(-9) });
+    const anaLead = await lead({ name: "Ana Costa", email: "ana@sunrisebakery.example", companyName: "Sunrise Bakery", service: "Point of sale", source: "email", status: "new", assignedToId: null, createdAt: daysFromNow(-2) });
+    const benLead = await lead({ name: "Ben Wright", email: "ben@peakfitness.example", companyName: "Peak Fitness", service: "Laptops", source: "social", status: "lost", lostReason: "Chose a cheaper provider", assignedToId: liam, createdAt: daysFromNow(-20) });
+    await lead({ name: "Zoe Kim", email: "zoe@mapleaccounting.example", companyName: "Maple Accounting", service: "Cloud backup", source: "website", status: "qualified", assignedToId: diego, notes: "Wants a demo before the end of the month.", createdAt: daysFromNow(-6) });
+    const mariaLead = await lead({ name: "Maria Lopez", email: maria.email, companyName: "Northwind Traders", service: "Laptop refresh", source: "referral", status: "won", assignedToId: diego, createdAt: daysFromNow(-30) });
+    await lead({ name: "Kevin Shaw", email: "kevin@orbitmedia.example", companyName: "Orbit Media", service: "Website hosting", source: "other", status: "contacted", assignedToId: null, createdAt: daysFromNow(-3) });
+
+    const deal = (data: Prisma.DealUncheckedCreateInput) => tx.deal.create({ data });
+
+    const laptopDeal = await deal({ title: "Northwind Traders - Laptop refresh", value: 18500, stage: "won", position: 0, companyId: northwind.id, contactId: maria.id, leadId: mariaLead.id, assignedToId: diego, closedAt: daysFromNow(-10), createdAt: daysFromNow(-28) });
+    const networkDeal = await deal({ title: "Northwind Traders - Network upgrade", value: 7200, stage: "qualified", position: 0, expectedCloseDate: daysFromNow(20), companyId: northwind.id, contactId: james.id, assignedToId: diego, createdAt: daysFromNow(-8) });
+    const workstationDeal = await deal({ title: "Initech Solutions - Developer workstations", value: 15600, stage: "qualified", position: 1, expectedCloseDate: daysFromNow(35), companyId: initech.id, contactId: chloe.id, assignedToId: diego, createdAt: daysFromNow(-12) });
+    const scannerDeal = await deal({ title: "Globex Logistics - Warehouse scanners", value: 12400, stage: "contacted", position: 0, expectedCloseDate: daysFromNow(45), companyId: globex.id, contactId: hannah.id, assignedToId: priya, createdAt: daysFromNow(-5) });
+    await deal({ title: "Globex Logistics - Support contract", value: 4800, stage: "new", position: 0, companyId: globex.id, contactId: omar.id, assignedToId: liam, createdAt: daysFromNow(-2) });
+    const backupDeal = await deal({ title: "Initech Solutions - Cloud backup", value: 3000, stage: "lost", position: 0, companyId: initech.id, contactId: noahContact.id, lostReason: "Postponed to next year", closedAt: daysFromNow(-15), createdAt: daysFromNow(-40) });
+
+    await tx.lead.update({
+      where: { id: mariaLead.id },
+      data: { convertedContactId: maria.id, convertedDealId: laptopDeal.id, convertedAt: daysFromNow(-28) },
+    });
+
+    await tx.task.createMany({
+      data: [
+        { title: "Send the revised network quote", priority: "high", dueAt: dueToday, assignedToId: diego, createdById: adminId, dealId: networkDeal.id },
+        { title: "Call Lily Evans back", description: "She asked for a callback about the network survey.", dueAt: daysFromNow(-1), assignedToId: diego, createdById: diego, leadId: lilyLead.id },
+        { title: "Prepare the workstation demo", dueAt: daysFromNow(6), assignedToId: diego, createdById: adminId, dealId: workstationDeal.id },
+        { title: "Check in after the laptop delivery", status: "done", completedAt: daysFromNow(-2), dueAt: daysFromNow(-3), assignedToId: diego, createdById: diego, contactId: maria.id },
+        { title: "Book a site visit at Globex", dueAt: daysFromNow(3), assignedToId: priya, createdById: adminId, dealId: scannerDeal.id },
+        { title: "Follow up with Ana Costa", priority: "low", dueAt: daysFromNow(-2), assignedToId: liam, createdById: adminId, leadId: anaLead.id },
+      ],
+    });
+
+    await tx.activity.createMany({
+      data: [
+        { type: "note", body: "Referred by an existing client; looking to replace 40 laptops.", leadId: mariaLead.id, userId: diego, occurredAt: daysFromNow(-30) },
+        { type: "status_change", body: "Status changed from new to won", meta: { from: "new", to: "won" }, leadId: mariaLead.id, userId: diego, occurredAt: daysFromNow(-28) },
+        { type: "status_change", body: "Stage changed from qualified to won", meta: { from: "qualified", to: "won" }, dealId: laptopDeal.id, userId: diego, occurredAt: daysFromNow(-10) },
+        { type: "call", body: "Discussed replacing the core switches before the holidays.", dealId: networkDeal.id, userId: diego, occurredAt: daysFromNow(-3) },
+        { type: "meeting", body: "Site walkthrough of the main warehouse with Hannah.", contactId: hannah.id, userId: priya, occurredAt: daysFromNow(-4) },
+        { type: "email", body: "Sent the service brochure and price list.", leadId: lilyLead.id, userId: diego, occurredAt: daysFromNow(-2) },
+        { type: "call", body: "Tom confirmed the budget for 30 scanners.", leadId: tomLead.id, userId: priya, occurredAt: daysFromNow(-7) },
+        { type: "status_change", body: "Status changed from contacted to lost", meta: { from: "contacted", to: "lost" }, leadId: benLead.id, userId: liam, occurredAt: daysFromNow(-12) },
+        { type: "status_change", body: "Stage changed from qualified to lost", meta: { from: "qualified", to: "lost" }, dealId: backupDeal.id, userId: adminId, occurredAt: daysFromNow(-15) },
+        { type: "note", body: "Annual IT budget is approved in January.", companyId: initech.id, userId: adminId, occurredAt: daysFromNow(-14) },
+        { type: "note", body: "Came in through the website form.", leadId: samLead.id, userId: null, occurredAt: daysFromNow(-1) },
+      ],
+    });
+  }, { timeout: 60000 });
+
+  console.log("  3 companies, 6 contacts, 8 leads, 6 deals, 6 tasks, 11 activities");
 }
 
 main()

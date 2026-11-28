@@ -72,6 +72,14 @@ show off. See [docs/DECISIONS.md](docs/DECISIONS.md) for why the roles are
 `super_admin` / `admin` / `staff` / `client` rather than the generic
 `admin`/`manager`/`operator`/`viewer` set in the original brief.
 
+On an empty database the seed also adds demo data: two warehouses, three
+categories and six products with stock (one of them low on stock), and a small
+CRM set of companies, contacts, leads, deals, tasks and activities. Several CRM
+records are assigned to `diego.fernandez@besttech.com` so staff scoping can be
+tried out. Each set is only added while its tables are empty, so re-running the
+seed never duplicates it. Skip them with `SEED_DEMO_INVENTORY=false` and
+`SEED_DEMO_CRM=false`.
+
 ## Available scripts
 
 **server/**
