@@ -96,6 +96,31 @@ enum ActivityType {
   status_change
 }
 
+enum OrderStatus {
+  draft
+  confirmed
+  fulfilled
+  cancelled
+}
+
+// `overdue` is also computed on read: a `sent` invoice past its due date
+// is reported as overdue before the nightly job stores it.
+enum InvoiceStatus {
+  draft
+  sent
+  paid
+  overdue
+  cancelled
+}
+
+enum PaymentMethod {
+  cash
+  bank_transfer
+  card
+  check
+  other
+}
+
 model Role {
   id              Int              @id @default(autoincrement())
   name            String           @unique @db.VarChar(50)
@@ -161,6 +186,12 @@ model User {
   assignedTasks  Task[]     @relation("TaskAssignee")
   createdTasks   Task[]     @relation("TaskCreatedBy")
   activities     Activity[] @relation("ActivityUser")
+
+  updatedSettings  Setting[]              @relation("SettingUpdatedBy")
+  createdOrders    Order[]                @relation("OrderCreatedBy")
+  createdInvoices  Invoice[]              @relation("InvoiceCreatedBy")
+  invoiceHistory   InvoiceStatusHistory[] @relation("InvoiceHistoryUser")
+  recordedPayments Payment[]              @relation("PaymentRecordedBy")
 
   @@index([roleId])
   @@index([status])
@@ -245,6 +276,8 @@ model Product {
   stockMovements  StockMovement[]
   items           Item[]
   adjustmentLines StockAdjustmentLine[]
+  orderLines      OrderLine[]
+  invoiceLines    InvoiceLine[]
 
   @@index([barcode])
   @@index([categoryId])
@@ -297,6 +330,8 @@ model StockMovement {
   itemId          Int?           @map("item_id")
   // Set when the movement came from an approved stock adjustment.
   adjustmentId    Int?           @map("adjustment_id")
+  // Set when the movement came from fulfilling an order.
+  orderId         Int?           @map("order_id")
   // Null for movements recorded by the system (e.g. opening balances).
   userId          Int?           @map("user_id")
   type            MovementType
@@ -312,6 +347,7 @@ model StockMovement {
   toWarehouse   Warehouse?       @relation("MovementToWarehouse", fields: [toWarehouseId], references: [id], onDelete: Restrict)
   item          Item?            @relation(fields: [itemId], references: [id], onDelete: Restrict)
   adjustment    StockAdjustment? @relation(fields: [adjustmentId], references: [id], onDelete: Restrict)
+  order         Order?           @relation(fields: [orderId], references: [id], onDelete: Restrict)
   // Restrict: who made a stock change must never be lost.
   user          User?            @relation("MovementUser", fields: [userId], references: [id], onDelete: Restrict)
 
@@ -321,6 +357,7 @@ model StockMovement {
   @@index([userId])
   @@index([createdAt])
   @@index([adjustmentId])
+  @@index([orderId])
   @@map("stock_movements")
 }
 
@@ -404,6 +441,8 @@ model Company {
   deals      Deal[]
   tasks      Task[]
   activities Activity[]
+  orders     Order[]
+  invoices   Invoice[]
 
   @@index([ownerId])
   @@index([name])
@@ -434,6 +473,8 @@ model Contact {
   tasks          Task[]
   activities     Activity[]
   convertedLeads Lead[]     @relation("LeadConvertedContact")
+  orders         Order[]
+  invoices       Invoice[]
 
   @@index([ownerId])
   @@index([companyId])
@@ -578,4 +619,179 @@ model Activity {
   @@index([dealId, occurredAt])
   @@index([occurredAt])
   @@map("activities")
+}
+
+// ---------------------------------------------------------------------
+// ERP: settings, orders, invoices and payments
+//
+// Money is Decimal(12,2), rounded half-up to 2 decimals in one place
+// (src/utils/money.ts). Orders and issued invoices are never deleted, so
+// their numbers stay gap-free.
+// ---------------------------------------------------------------------
+
+// Key/value settings, e.g. "business" (tax rate, payment terms, invoice header).
+model Setting {
+  key         String   @id @db.VarChar(100)
+  value       Json
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  updatedById Int?     @map("updated_by_id")
+
+  updatedBy User? @relation("SettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("settings")
+}
+
+// One counter per prefix and year ("ORD-2026", "INV-2026"). Incremented in
+// the same transaction that uses the number, so a rollback never burns one.
+model NumberSequence {
+  key       String @id @db.VarChar(50)
+  lastValue Int    @default(0) @map("last_value")
+
+  @@map("number_sequences")
+}
+
+model Order {
+  id           Int         @id @default(autoincrement())
+  orderNumber  String      @unique @map("order_number") @db.VarChar(30)
+  companyId    Int         @map("company_id")
+  contactId    Int?        @map("contact_id")
+  status       OrderStatus @default(draft)
+  notes        String?     @db.Text
+  subtotal     Decimal     @default(0) @db.Decimal(12, 2)
+  createdById  Int?        @map("created_by_id")
+  confirmedAt  DateTime?   @map("confirmed_at")
+  fulfilledAt  DateTime?   @map("fulfilled_at")
+  cancelledAt  DateTime?   @map("cancelled_at")
+  cancelReason String?     @map("cancel_reason") @db.Text
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  contact        Contact?        @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  createdBy      User?           @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  lines          OrderLine[]
+  invoices       Invoice[]
+  stockMovements StockMovement[]
+
+  @@index([status])
+  @@index([companyId])
+  @@index([contactId])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderLine {
+  id        Int     @id @default(autoincrement())
+  orderId   Int     @map("order_id")
+  productId Int     @map("product_id")
+  quantity  Int
+  unitPrice Decimal @map("unit_price") @db.Decimal(12, 2)
+  lineTotal Decimal @map("line_total") @db.Decimal(12, 2)
+  // Items sold when the order was fulfilled.
+  itemIds   Int[]   @default([]) @map("item_ids")
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_lines")
+}
+
+model Invoice {
+  id          Int           @id @default(autoincrement())
+  // Assigned when the invoice is issued; drafts have none.
+  number      String?       @unique @db.VarChar(30)
+  companyId   Int           @map("company_id")
+  orderId     Int?          @map("order_id")
+  // Billing contact.
+  contactId   Int?          @map("contact_id")
+  currency    String        @default("USD") @db.VarChar(3)
+  issueDate   DateTime      @map("issue_date") @db.Date
+  dueDate     DateTime      @map("due_date") @db.Date
+  subtotal    Decimal       @default(0) @db.Decimal(12, 2)
+  // Percent, e.g. 8.25.
+  taxRate     Decimal       @default(0) @map("tax_rate") @db.Decimal(5, 2)
+  tax         Decimal       @default(0) @db.Decimal(12, 2)
+  total       Decimal       @default(0) @db.Decimal(12, 2)
+  amountPaid  Decimal       @default(0) @map("amount_paid") @db.Decimal(12, 2)
+  status      InvoiceStatus @default(draft)
+  notes       String?       @db.Text
+  sentAt      DateTime?     @map("sent_at")
+  paidAt      DateTime?     @map("paid_at")
+  cancelledAt DateTime?     @map("cancelled_at")
+  createdById Int?          @map("created_by_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  company   Company                @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  order     Order?                 @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  contact   Contact?               @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  createdBy User?                  @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  lines     InvoiceLine[]
+  history   InvoiceStatusHistory[]
+  payments  Payment[]
+
+  @@index([status, dueDate])
+  @@index([companyId])
+  @@index([orderId])
+  @@index([contactId])
+  @@index([issueDate])
+  @@index([dueDate])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id          Int     @id @default(autoincrement())
+  invoiceId   Int     @map("invoice_id")
+  productId   Int?    @map("product_id")
+  description String  @db.VarChar(500)
+  quantity    Decimal @db.Decimal(10, 2)
+  unitPrice   Decimal @map("unit_price") @db.Decimal(12, 2)
+  lineTotal   Decimal @map("line_total") @db.Decimal(12, 2)
+
+  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
+  @@index([productId])
+  @@map("invoice_lines")
+}
+
+// Append-only log of every invoice status change (and re-sends).
+model InvoiceStatusHistory {
+  id         Int            @id @default(autoincrement())
+  invoiceId  Int            @map("invoice_id")
+  fromStatus InvoiceStatus? @map("from_status")
+  toStatus   InvoiceStatus  @map("to_status")
+  note       String?        @db.Text
+  // Null for changes made by the system (the overdue job).
+  userId     Int?           @map("user_id")
+  createdAt  DateTime       @default(now()) @map("created_at")
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  user    User?   @relation("InvoiceHistoryUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId, createdAt])
+  @@map("invoice_status_history")
+}
+
+model Payment {
+  id           Int           @id @default(autoincrement())
+  invoiceId    Int           @map("invoice_id")
+  amount       Decimal       @db.Decimal(12, 2)
+  method       PaymentMethod
+  paidAt       DateTime      @default(now()) @map("paid_at")
+  reference    String?       @db.VarChar(100)
+  notes        String?       @db.Text
+  recordedById Int?          @map("recorded_by_id")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  // Restrict: only issued invoices take payments, and those are never deleted.
+  invoice    Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  recordedBy User?   @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
+  @@index([paidAt])
+  @@map("payments")
 }
