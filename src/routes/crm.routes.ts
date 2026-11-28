@@ -4,6 +4,7 @@ import { requireAnyPermission, requireAuth } from "../middleware/auth";
 import companiesRoutes from "./crmCompanies.routes";
 import contactsRoutes from "./crmContacts.routes";
 import leadsRoutes from "./crmLeads.routes";
+import dealsRoutes from "./crmDeals.routes";
 
 const router = Router();
 
@@ -34,5 +35,6 @@ router.get(
 router.use("/companies", companiesRoutes);
 router.use("/contacts", contactsRoutes);
 router.use("/leads", leadsRoutes);
+router.use("/deals", dealsRoutes);
 
 export default router;

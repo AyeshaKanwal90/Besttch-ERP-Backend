@@ -40,6 +40,7 @@ export function resetCrmMocks(db: MockPrisma) {
   for (const model of MODELS) {
     Object.values(db[model]).forEach((fn) => fn.mockReset());
   }
+  db.$transaction.mockClear();
 }
 
 const NOW = new Date("2026-11-20T10:00:00.000Z");

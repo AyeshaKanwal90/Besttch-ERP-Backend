@@ -44,6 +44,12 @@ export function dealRef(ref: { id: number; title: string; deletedAt: Date | null
   return deal ? { id: deal.id, title: deal.title } : null;
 }
 
+/** Adds money amounts without floating point drift. */
+export function sumMoney(values: Array<number | Prisma.Decimal | null | undefined>) {
+  const cents = values.reduce<number>((sum, value) => sum + Math.round(Number(value ?? 0) * 100), 0);
+  return cents / 100;
+}
+
 export const OPEN_STAGES = ["new", "contacted", "qualified"] as const;
 export const CLOSED_STAGES = ["won", "lost"] as const;
 
@@ -74,7 +80,7 @@ export function formatCompany(row: CompanyRow) {
     ...data,
     contactCount: _count.contacts,
     dealCount: _count.deals,
-    openDealValue: deals.reduce((sum, deal) => sum + Number(deal.value), 0),
+    openDealValue: sumMoney(deals.map((deal) => deal.value)),
   };
 }
 
