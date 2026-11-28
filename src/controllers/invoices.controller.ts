@@ -13,6 +13,7 @@ import {
 } from "../validators/invoices.validator";
 import * as invoicesService from "../services/invoices.service";
 import * as paymentsService from "../services/payments.service";
+import { buildInvoicePdf } from "../services/invoicePdf.service";
 
 export const list = asyncHandler(async (req: Request, res: Response) => {
   const { per_page, ...query } = parseOrThrow(listInvoicesQuerySchema, req.query);
@@ -64,4 +65,12 @@ export const cancel = asyncHandler(async (req: Request, res: Response) => {
   const id = idParam(req);
   const { reason } = parseOrThrow(cancelInvoiceSchema, req.body ?? {});
   success(res, await paymentsService.cancelInvoice(id, reason, req.user!.id), "Invoice cancelled");
+});
+
+export const pdf = asyncHandler(async (req: Request, res: Response) => {
+  const { pdf: body, fileName } = await buildInvoicePdf(idParam(req));
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+  res.setHeader("Content-Length", body.length);
+  res.status(200).end(body);
 });

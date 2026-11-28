@@ -146,6 +146,29 @@ router.post("/:id/issue", requireAuth, canManage, invoicesController.issue);
 
 /**
  * @openapi
+ * /invoices/{id}/pdf:
+ *   get:
+ *     tags:
+ *       - Invoices
+ *     summary: Download the invoice as a PDF
+ *     description: >
+ *       Requires `invoices.view` or `invoices.view.limited`. File name
+ *       `<number>.pdf`, or `draft-<id>.pdf` for drafts, which carry a DRAFT
+ *       watermark. Content-Disposition is exposed to the browser via CORS.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200:
+ *         description: The PDF
+ *         content:
+ *           application/pdf: {}
+ *       404:
+ *         description: Not found
+ */
+router.get("/:id/pdf", requireAuth, canView, invoicesController.pdf);
+
+/**
+ * @openapi
  * /invoices/{id}/payments:
  *   post:
  *     tags:

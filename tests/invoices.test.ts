@@ -24,6 +24,7 @@ describe("invoice access", () => {
   it.each([
     ["get", "/api/invoices"],
     ["get", "/api/invoices/1"],
+    ["get", "/api/invoices/1/pdf"],
     ["post", "/api/invoices"],
     ["patch", "/api/invoices/1"],
     ["post", "/api/invoices/1/issue"],

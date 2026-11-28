@@ -66,6 +66,8 @@ export function createApp() {
     cors({
       origin: env.corsOrigin,
       credentials: true,
+      // Lets the frontend read download file names (invoice PDF, CSV export).
+      exposedHeaders: ["Content-Disposition"],
     })
   );
 
