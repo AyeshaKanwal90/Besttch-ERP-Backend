@@ -92,6 +92,22 @@ describe("default role permissions", () => {
       expect(name).toMatch(/\.own$/);
     }
   });
+
+  it("keeps invoice deletion for super admins only", () => {
+    expect(SUPER_ADMIN_ONLY_PERMISSIONS).toContain("invoices.delete");
+    expect(DEFAULT_ROLE_PERMISSIONS.admin).not.toContain("invoices.delete");
+    expect(DEFAULT_ROLE_PERMISSIONS.admin).toEqual(
+      expect.arrayContaining(["orders.view", "orders.manage", "orders.fulfil", "invoices.manage", "invoices.mark_paid", "accounts.view"])
+    );
+  });
+
+  it("lets staff view and fulfil orders and read invoices, without financial writes", () => {
+    const staff = DEFAULT_ROLE_PERMISSIONS.staff;
+    expect(staff).toEqual(expect.arrayContaining(["orders.view", "orders.fulfil", "invoices.view.limited"]));
+    for (const name of ["orders.manage", "invoices.view", "invoices.manage", "invoices.mark_paid", "invoices.delete", "accounts.view", "settings.business"]) {
+      expect(staff).not.toContain(name);
+    }
+  });
 });
 
 describe("getRolePermissions", () => {

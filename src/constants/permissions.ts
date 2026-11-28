@@ -9,7 +9,7 @@ import { ROLES } from "./roles";
  *   .assigned - only records assigned to the user (staff)
  *   .own      - only the user's own records (client portal)
  *
- * Some areas (logistics, invoices) have no endpoints yet. Their
+ * Some areas (logistics) have no endpoints yet. Their
  * permissions are defined now so roles can be configured once and the
  * frontend can rely on one list.
  */
@@ -89,13 +89,16 @@ export const PERMISSIONS = [
   { name: "shipment_reports.view", group: "Logistics", description: "View and export shipment reports" },
   { name: "shipment_reports.view.team", group: "Logistics", description: "View team shipment reports" },
 
-  // ERP: invoices and accounts
+  // ERP: orders, invoices and accounts
+  { name: "orders.view", group: "ERP", description: "View orders" },
+  { name: "orders.manage", group: "ERP", description: "Create and edit orders, confirm and cancel them" },
+  { name: "orders.fulfil", group: "ERP", description: "Fulfil confirmed orders (marks items sold)" },
   { name: "invoices.view", group: "ERP", description: "View all invoices" },
   { name: "invoices.view.limited", group: "ERP", description: "View invoices without financial editing" },
   { name: "invoices.view.own", group: "ERP", description: "View and download own invoices" },
-  { name: "invoices.manage", group: "ERP", description: "Create, edit and send invoices" },
-  { name: "invoices.mark_paid", group: "ERP", description: "Mark invoices as paid" },
-  { name: "invoices.delete", group: "ERP", description: "Delete invoices" },
+  { name: "invoices.manage", group: "ERP", description: "Create, edit, issue, send and cancel invoices" },
+  { name: "invoices.mark_paid", group: "ERP", description: "Record payments and mark invoices as paid" },
+  { name: "invoices.delete", group: "ERP", description: "Delete draft invoices" },
   { name: "accounts.view", group: "ERP", description: "View all account balances" },
   { name: "accounts.view.own", group: "ERP", description: "View own account" },
   { name: "erp_reports.view", group: "ERP", description: "View and export ERP reports" },
@@ -118,6 +121,7 @@ export const SUPER_ADMIN_ONLY_PERMISSIONS: readonly PermissionName[] = [
   "crm.delete_permanent",
   "roles.manage",
   "settings.system",
+  "invoices.delete",
 ];
 
 const SCOPED = /\.(assigned|own|team|limited)$/;
@@ -162,6 +166,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     "fulfilment.view",
     "fulfilment.move",
     "shipment_reports.view.team",
+    "orders.view",
+    "orders.fulfil",
     "invoices.view.limited",
   ],
 
