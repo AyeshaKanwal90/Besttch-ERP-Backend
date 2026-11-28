@@ -24,6 +24,10 @@ export class ApiError extends Error {
     return new ApiError(404, message);
   }
 
+  static conflict(message: string) {
+    return new ApiError(409, message);
+  }
+
   static unprocessable(message: string, errors?: Record<string, string[]>) {
     return new ApiError(422, message, errors);
   }

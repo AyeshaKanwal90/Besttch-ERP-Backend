@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { booleanQuery, listQueryBase, optionalEmail, optionalId, optionalText, queryDateFrom, queryDateTo } from "./crm.validator";
+import {
+  booleanQuery,
+  listQueryBase,
+  optionalDate,
+  optionalEmail,
+  optionalId,
+  optionalText,
+  queryDateFrom,
+  queryDateTo,
+} from "./crm.validator";
 
 export const LEAD_SOURCES = ["website", "referral", "phone", "email", "social", "other"] as const;
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "won", "lost"] as const;
@@ -40,4 +49,17 @@ export const listLeadsQuerySchema = listQueryBase.extend({
   to: queryDateTo,
   converted: booleanQuery,
   sort: z.enum(["createdAt", "name", "status"]).default("createdAt"),
+});
+
+export const convertLeadSchema = z.object({
+  // Link an existing contact instead of creating one.
+  contactId: z.coerce.number().int().positive().optional(),
+  // Use an existing company.
+  companyId: z.coerce.number().int().positive().optional(),
+  // Defaults to true when the lead has a company name and no companyId is given.
+  createCompany: z.boolean().optional(),
+  createDeal: z.boolean().default(true),
+  dealTitle: z.string().trim().min(1, "Deal title can't be blank").max(200).optional(),
+  dealValue: z.coerce.number().finite().min(0, "Value cannot be negative").max(9999999999.99).optional(),
+  expectedCloseDate: optionalDate,
 });

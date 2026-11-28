@@ -5,6 +5,7 @@ import { idParam } from "../utils/params";
 import { parseOrThrow } from "../validators/validate";
 import { deleteQuerySchema } from "../validators/crm.validator";
 import {
+  convertLeadSchema,
   createLeadSchema,
   listLeadsQuerySchema,
   publicLeadSchema,
@@ -12,6 +13,7 @@ import {
 } from "../validators/crmLeads.validator";
 import { assertCanDeletePermanently, assertCanListArchived, crmActor } from "../services/crmAccess";
 import * as leadsService from "../services/crmLeads.service";
+import { convertLead } from "../services/crmLeadConversion.service";
 
 export const list = asyncHandler(async (req: Request, res: Response) => {
   const { per_page, ...query } = parseOrThrow(listLeadsQuerySchema, req.query);
@@ -49,6 +51,11 @@ export const createPublic = asyncHandler(async (req: Request, res: Response) => 
 export const update = asyncHandler(async (req: Request, res: Response) => {
   const input = parseOrThrow(updateLeadSchema, req.body);
   success(res, await leadsService.updateLead(await crmActor(req), idParam(req), input), "Lead updated");
+});
+
+export const convert = asyncHandler(async (req: Request, res: Response) => {
+  const input = parseOrThrow(convertLeadSchema, req.body ?? {});
+  success(res, await convertLead(await crmActor(req), idParam(req), input), "Lead converted");
 });
 
 export const remove = asyncHandler(async (req: Request, res: Response) => {

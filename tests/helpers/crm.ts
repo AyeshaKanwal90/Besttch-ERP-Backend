@@ -10,6 +10,7 @@ const METHODS = [
   "findMany",
   "findFirst",
   "findUnique",
+  "findUniqueOrThrow",
   "count",
   "create",
   "update",

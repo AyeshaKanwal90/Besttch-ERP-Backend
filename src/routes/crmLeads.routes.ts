@@ -162,6 +162,50 @@ router.delete("/:id", requireAuth, canManage, leadsController.remove);
 
 /**
  * @openapi
+ * /crm/leads/{id}/convert:
+ *   post:
+ *     tags:
+ *       - CRM
+ *     summary: Convert a lead into a contact, company and deal
+ *     description: >
+ *       Requires `crm.leads.manage`, or `crm.leads.manage.assigned` on a lead
+ *       assigned to the user. One transaction. Creates a contact from the
+ *       lead (or links `contactId`), uses `companyId` or a company with the
+ *       lead's company name (case-insensitive) or creates one, and unless
+ *       `createDeal` is false creates a deal at the top of the `qualified`
+ *       column. New records are owned by the lead's assignee (or the
+ *       caller). The lead's status becomes `qualified` if it was new or
+ *       contacted. Answers { lead, contact, company, deal } where deal is
+ *       null when no deal was created.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               contactId: { type: integer }
+ *               companyId: { type: integer }
+ *               createCompany: { type: boolean }
+ *               createDeal: { type: boolean, default: true }
+ *               dealTitle: { type: string }
+ *               dealValue: { type: number }
+ *               expectedCloseDate: { type: string, format: date }
+ *     responses:
+ *       200:
+ *         description: Lead converted
+ *       404:
+ *         description: Lead not found
+ *       409:
+ *         description: Lead already converted
+ *       422:
+ *         description: Lead is lost, or validation failed
+ */
+router.post("/:id/convert", requireAuth, canChange, leadsController.convert);
+
+/**
+ * @openapi
  * /crm/leads/{id}/restore:
  *   post:
  *     tags:

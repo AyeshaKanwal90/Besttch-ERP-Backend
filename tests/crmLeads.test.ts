@@ -7,7 +7,7 @@ import { createApp } from "../src/app";
 import { resetRateLimits } from "../src/middleware/rateLimit";
 import { FAKE_ADMIN, FAKE_CLIENT, FAKE_STAFF, FAKE_SUPER_ADMIN, makeAuthCookie, useValidSessions } from "./helpers/authToken";
 import { useDefaultPermissions } from "./helpers/permissions";
-import { leadRow, MockPrisma, resetCrmMocks } from "./helpers/crm";
+import { contactRow, dealRow, leadRow, MockPrisma, resetCrmMocks } from "./helpers/crm";
 
 const app = createApp();
 const db = prisma as unknown as MockPrisma;
@@ -312,5 +312,154 @@ describe("archiving leads", () => {
 
     expect(res.status).toBe(200);
     expect(db.lead.update.mock.calls[0][0].data).toEqual({ deletedAt: null });
+  });
+});
+
+describe("POST /api/crm/leads/:id/convert", () => {
+  function convertsTo(contactId: number, dealId: number | null) {
+    db.lead.updateMany.mockResolvedValue({ count: 1 });
+    db.contact.create.mockResolvedValue({ id: contactId });
+    db.deal.updateMany.mockResolvedValue({ count: 0 });
+    db.deal.create.mockResolvedValue({ id: dealId });
+    db.lead.update.mockResolvedValue({});
+    db.activity.create.mockResolvedValue({});
+    db.lead.findUniqueOrThrow.mockResolvedValue(leadRow({ status: "qualified", convertedAt: new Date() }));
+    db.contact.findUniqueOrThrow.mockResolvedValue(contactRow({ id: contactId, firstName: "Sam", lastName: "Carter" }));
+    db.deal.findUniqueOrThrow.mockResolvedValue(dealRow({ id: dealId ?? 0 }));
+  }
+
+  it("creates the contact, reuses the company by name and creates a qualified deal", async () => {
+    db.lead.findFirst.mockResolvedValue(leadRow());
+    db.company.findFirst.mockResolvedValue({ id: 4, name: "ACME" });
+    convertsTo(10, 20);
+
+    const res = await request(app).post("/api/crm/leads/1/convert").set(as(FAKE_STAFF)).send({ dealValue: 1200 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({
+      lead: { status: "qualified" },
+      contact: { id: 10, fullName: "Sam Carter" },
+      company: { id: 4, name: "ACME" },
+      deal: { id: 20 },
+    });
+    expect(db.lead.updateMany.mock.calls[0][0]).toEqual({
+      where: { id: 1, convertedAt: null, deletedAt: null, status: { not: "lost" } },
+      data: { convertedAt: expect.any(Date), status: "qualified" },
+    });
+    expect(db.company.findFirst.mock.calls[0][0].where).toEqual({
+      name: { equals: "Acme", mode: "insensitive" },
+      deletedAt: null,
+    });
+    expect(db.company.create).not.toHaveBeenCalled();
+    expect(db.contact.create.mock.calls[0][0].data).toEqual({
+      firstName: "Sam",
+      lastName: "Carter",
+      email: "sam@acme.test",
+      phone: null,
+      companyId: 4,
+      ownerId: 3,
+    });
+    expect(db.deal.create.mock.calls[0][0].data).toMatchObject({
+      title: "Acme - Website",
+      value: 1200,
+      stage: "qualified",
+      position: 0,
+      companyId: 4,
+      contactId: 10,
+      leadId: 1,
+      assignedToId: 3,
+    });
+    expect(db.lead.update).toHaveBeenCalledWith({ where: { id: 1 }, data: { convertedContactId: 10, convertedDealId: 20 } });
+    expect(db.activity.create.mock.calls[0][0].data.meta).toEqual({ from: "new", to: "qualified" });
+  });
+
+  it("creates a company when none matches, owned by the caller for unassigned leads", async () => {
+    db.lead.findFirst.mockResolvedValue(leadRow({ assignedToId: null, assignedTo: null }));
+    db.company.findFirst.mockResolvedValue(null);
+    db.company.create.mockResolvedValue({ id: 6, name: "Acme" });
+    convertsTo(10, 20);
+
+    const res = await request(app).post("/api/crm/leads/1/convert").set(as(FAKE_ADMIN)).send({});
+
+    expect(res.status).toBe(200);
+    expect(db.company.create.mock.calls[0][0].data).toEqual({ name: "Acme", ownerId: FAKE_ADMIN.id });
+    expect(db.deal.create.mock.calls[0][0].data.assignedToId).toBe(FAKE_ADMIN.id);
+  });
+
+  it("skips the deal when createDeal is false", async () => {
+    db.lead.findFirst.mockResolvedValue(leadRow({ companyName: null }));
+    convertsTo(10, null);
+
+    const res = await request(app).post("/api/crm/leads/1/convert").set(as(FAKE_STAFF)).send({ createDeal: false });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.deal).toBeNull();
+    expect(res.body.data.company).toBeNull();
+    expect(db.deal.create).not.toHaveBeenCalled();
+    expect(db.lead.update).toHaveBeenCalledWith({ where: { id: 1 }, data: { convertedContactId: 10, convertedDealId: null } });
+  });
+
+  it("links an existing contact instead of creating one", async () => {
+    db.lead.findFirst.mockResolvedValue(leadRow({ status: "won" }));
+    db.contact.findFirst.mockResolvedValue({ id: 3, company: { id: 2, name: "Globex", deletedAt: null } });
+    convertsTo(3, 20);
+
+    const res = await request(app).post("/api/crm/leads/1/convert").set(as(FAKE_ADMIN)).send({ contactId: 3 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.company).toEqual({ id: 2, name: "Globex" });
+    expect(db.contact.create).not.toHaveBeenCalled();
+    // Won stays won, so no status change is logged.
+    expect(db.lead.updateMany.mock.calls[0][0].data.status).toBe("won");
+    expect(db.activity.create).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 for a converted lead", async () => {
+    db.lead.findFirst.mockResolvedValue(leadRow({ convertedAt: new Date() }));
+
+    const res = await request(app).post("/api/crm/leads/1/convert").set(as(FAKE_ADMIN)).send({});
+
+    expect(res.status).toBe(409);
+  });
+
+  it("answers 409 when a concurrent convert won the race", async () => {
+    db.lead.findFirst.mockResolvedValue(leadRow());
+    db.lead.updateMany.mockResolvedValue({ count: 0 });
+
+    const res = await request(app).post("/api/crm/leads/1/convert").set(as(FAKE_ADMIN)).send({});
+
+    expect(res.status).toBe(409);
+    expect(db.contact.create).not.toHaveBeenCalled();
+  });
+
+  it("answers 422 for a lost lead", async () => {
+    db.lead.findFirst.mockResolvedValue(leadRow({ status: "lost", lostReason: "Budget" }));
+
+    const res = await request(app).post("/api/crm/leads/1/convert").set(as(FAKE_ADMIN)).send({});
+
+    expect(res.status).toBe(422);
+  });
+
+  it("answers 422 for an unknown company", async () => {
+    db.lead.findFirst.mockResolvedValue(leadRow());
+    db.company.findFirst.mockResolvedValue(null);
+
+    const res = await request(app).post("/api/crm/leads/1/convert").set(as(FAKE_ADMIN)).send({ companyId: 99 });
+
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toHaveProperty("companyId");
+  });
+
+  it("answers 404 to staff for someone else's lead", async () => {
+    db.lead.findFirst.mockResolvedValue(null);
+
+    const res = await request(app).post("/api/crm/leads/2/convert").set(as(FAKE_STAFF)).send({});
+
+    expect(res.status).toBe(404);
+  });
+
+  it("answers 403 to clients", async () => {
+    const res = await request(app).post("/api/crm/leads/1/convert").set(as(FAKE_CLIENT)).send({});
+    expect(res.status).toBe(403);
   });
 });
