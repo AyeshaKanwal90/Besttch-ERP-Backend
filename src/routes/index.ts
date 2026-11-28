@@ -13,6 +13,7 @@ import { inventoryRouter, reportsRouter } from "./inventoryReports.routes";
 import crmRoutes from "./crm.routes";
 import settingsRoutes from "./settings.routes";
 import ordersRoutes from "./orders.routes";
+import invoicesRoutes from "./invoices.routes";
 const router = Router();
 
 router.use("/auth", authRoutes);
@@ -30,4 +31,5 @@ router.use("/reports", reportsRouter);
 router.use("/crm", crmRoutes);
 router.use("/settings", settingsRoutes);
 router.use("/orders", ordersRoutes);
+router.use("/invoices", invoicesRoutes);
 export default router;

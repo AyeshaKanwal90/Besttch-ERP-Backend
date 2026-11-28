@@ -1,5 +1,6 @@
 import { Router } from "express";
 import * as ordersController from "../controllers/orders.controller";
+import * as invoicesController from "../controllers/invoices.controller";
 import { requireAuth, requirePermission } from "../middleware/auth";
 
 const router = Router();
@@ -179,5 +180,30 @@ router.post("/:id/confirm", requireAuth, canManage, ordersController.confirm);
  *         description: Not confirmed, or not enough stock
  */
 router.post("/:id/fulfil", requireAuth, requirePermission("orders.fulfil"), ordersController.fulfil);
+
+
+/**
+ * @openapi
+ * /orders/{id}/invoice:
+ *   post:
+ *     tags:
+ *       - Orders
+ *     summary: Create a draft invoice from an order
+ *     description: >
+ *       Requires `invoices.manage`. Confirmed or fulfilled orders only (else
+ *       422). Copies the company, billing contact and lines (description
+ *       "<product name> (<sku>)"), with the current tax rate and payment
+ *       terms. 409 if the order already has an invoice that isn't cancelled.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       201:
+ *         description: Invoice created (InvoiceDetail)
+ *       409:
+ *         description: The order already has an invoice
+ *       422:
+ *         description: Draft or cancelled order
+ */
+router.post("/:id/invoice", requireAuth, requirePermission("invoices.manage"), invoicesController.createFromOrder);
 
 export default router;

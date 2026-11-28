@@ -1,0 +1,41 @@
+import { Request, Response } from "express";
+import { asyncHandler } from "../utils/asyncHandler";
+import { paginated, success } from "../utils/apiResponse";
+import { idParam } from "../utils/params";
+import { parseOrThrow } from "../validators/validate";
+import { createInvoiceSchema, listInvoicesQuerySchema, updateInvoiceSchema } from "../validators/invoices.validator";
+import * as invoicesService from "../services/invoices.service";
+
+export const list = asyncHandler(async (req: Request, res: Response) => {
+  const { per_page, ...query } = parseOrThrow(listInvoicesQuerySchema, req.query);
+  const { invoices, meta } = await invoicesService.listInvoices({ ...query, perPage: per_page });
+  paginated(res, invoices, meta);
+});
+
+export const getOne = asyncHandler(async (req: Request, res: Response) => {
+  success(res, await invoicesService.getInvoice(idParam(req)));
+});
+
+export const create = asyncHandler(async (req: Request, res: Response) => {
+  const input = parseOrThrow(createInvoiceSchema, req.body);
+  success(res, await invoicesService.createInvoice(input, req.user!.id), "Invoice created", 201);
+});
+
+export const createFromOrder = asyncHandler(async (req: Request, res: Response) => {
+  success(res, await invoicesService.createInvoiceFromOrder(idParam(req), req.user!.id), "Invoice created", 201);
+});
+
+export const update = asyncHandler(async (req: Request, res: Response) => {
+  const id = idParam(req);
+  const input = parseOrThrow(updateInvoiceSchema, req.body);
+  success(res, await invoicesService.updateInvoice(id, input), "Invoice updated");
+});
+
+export const issue = asyncHandler(async (req: Request, res: Response) => {
+  success(res, await invoicesService.issueInvoice(idParam(req), req.user!.id), "Invoice issued");
+});
+
+export const remove = asyncHandler(async (req: Request, res: Response) => {
+  await invoicesService.deleteInvoice(idParam(req));
+  success(res, null, "Invoice deleted");
+});

@@ -33,19 +33,21 @@ describe("order access", () => {
     ["post", "/api/orders/1/confirm"],
     ["post", "/api/orders/1/fulfil"],
     ["post", "/api/orders/1/cancel"],
+    ["post", "/api/orders/1/invoice"],
   ] as const)("answers 403 to clients on %s %s", async (method, path) => {
     const res = await request(app)[method](path).set(as(FAKE_CLIENT)).send({});
     expect(res.status).toBe(403);
   });
 
-  it("does not let staff create, edit, confirm or cancel orders", async () => {
+  it("does not let staff create, edit, confirm, cancel or invoice orders", async () => {
     const results = await Promise.all([
       request(app).post("/api/orders").set(as(FAKE_STAFF)).send({ companyId: 1 }),
       request(app).patch("/api/orders/1").set(as(FAKE_STAFF)).send({ notes: "x" }),
       request(app).post("/api/orders/1/confirm").set(as(FAKE_STAFF)),
       request(app).post("/api/orders/1/cancel").set(as(FAKE_STAFF)),
+      request(app).post("/api/orders/1/invoice").set(as(FAKE_STAFF)),
     ]);
-    expect(results.map((r) => r.status)).toEqual([403, 403, 403, 403]);
+    expect(results.map((r) => r.status)).toEqual([403, 403, 403, 403, 403]);
   });
 });
 
