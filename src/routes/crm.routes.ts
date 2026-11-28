@@ -7,6 +7,7 @@ import leadsRoutes from "./crmLeads.routes";
 import dealsRoutes from "./crmDeals.routes";
 import tasksRoutes from "./crmTasks.routes";
 import activitiesRoutes from "./crmActivities.routes";
+import reportsRoutes from "./crmReports.routes";
 
 const router = Router();
 
@@ -40,5 +41,6 @@ router.use("/leads", leadsRoutes);
 router.use("/deals", dealsRoutes);
 router.use("/tasks", tasksRoutes);
 router.use("/activities", activitiesRoutes);
+router.use("/reports", reportsRoutes);
 
 export default router;

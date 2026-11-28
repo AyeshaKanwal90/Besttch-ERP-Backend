@@ -11,7 +11,11 @@ const router = Router();
  *     tags:
  *       - Dashboard
  *     summary: Get dashboard statistics
- *     description: Returns dashboard statistics for authorised internal users.
+ *     description: >
+ *       Returns dashboard statistics for authorised internal users. `crm`
+ *       holds { openLeads, newLeadsThisWeek, openDealValue, tasksDueToday,
+ *       overdueTasks }, scoped like the CRM lists (staff see their own
+ *       records), or null for users without any CRM view permission.
  *     responses:
  *       200:
  *         description: Dashboard statistics retrieved successfully

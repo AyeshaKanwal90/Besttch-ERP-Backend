@@ -4,13 +4,15 @@ import { success } from "../utils/apiResponse";
 import { prisma } from "../config/prisma";
 import { hasPermission } from "../services/permissions.service";
 import { countLowStockProducts, countOutOfStockProducts, getStockValue } from "../services/inventoryReports.service";
+import { crmActor } from "../services/crmAccess";
+import { getDashboardStats as getCrmStats } from "../services/crmReports.service";
 
 export const stats = asyncHandler(async (req: Request, res: Response) => {
   // Stock value is financial data; only roles that can see inventory
   // reports get it (staff don't by default).
   const canSeeValue = req.user ? await hasPermission(req.user.roleName, "inventory_reports.view") : false;
 
-  const [totalUsers, activeUsers, totalRoles, totalProducts, totalWarehouses, lowStockItems, outOfStockProducts, stock] = await Promise.all([
+  const [totalUsers, activeUsers, totalRoles, totalProducts, totalWarehouses, lowStockItems, outOfStockProducts, stock, crm] = await Promise.all([
     prisma.user.count({ where: { deletedAt: null } }),
     prisma.user.count({ where: { deletedAt: null, status: "active" } }),
     prisma.role.count(),
@@ -19,6 +21,8 @@ export const stats = asyncHandler(async (req: Request, res: Response) => {
     countLowStockProducts(),
     countOutOfStockProducts(),
     getStockValue(),
+    // Scoped like the CRM lists (staff: their own records); null without CRM access.
+    crmActor(req).then(getCrmStats),
   ]);
 
   success(res, {
@@ -36,5 +40,6 @@ export const stats = asyncHandler(async (req: Request, res: Response) => {
       /** Sum of in-stock item prices, or null without inventory_reports.view. */
       stockValue: canSeeValue ? stock.value : null,
     },
+    crm,
   });
 });
