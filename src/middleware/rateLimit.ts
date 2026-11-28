@@ -38,6 +38,13 @@ export const resetPasswordRateLimiter = limiter(
   "Too many password reset attempts. Please try again in 15 minutes."
 );
 
+// The public website contact form.
+export const publicLeadRateLimiter = limiter(
+  15 * 60 * 1000,
+  10,
+  "Too many enquiries from this connection. Please try again in 15 minutes."
+);
+
 /** Clears every limiter's counters. For tests. */
 export async function resetRateLimits() {
   await Promise.all(stores.map((store) => store.resetAll()));

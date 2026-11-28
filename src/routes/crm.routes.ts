@@ -3,6 +3,7 @@ import * as crmController from "../controllers/crm.controller";
 import { requireAnyPermission, requireAuth } from "../middleware/auth";
 import companiesRoutes from "./crmCompanies.routes";
 import contactsRoutes from "./crmContacts.routes";
+import leadsRoutes from "./crmLeads.routes";
 
 const router = Router();
 
@@ -32,5 +33,6 @@ router.get(
 
 router.use("/companies", companiesRoutes);
 router.use("/contacts", contactsRoutes);
+router.use("/leads", leadsRoutes);
 
 export default router;
