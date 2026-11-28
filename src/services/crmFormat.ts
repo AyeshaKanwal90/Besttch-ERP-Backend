@@ -211,3 +211,96 @@ export function formatDeal(row: DealRow) {
     deletedAt: row.deletedAt,
   };
 }
+
+// ------------------------------------------------------- tasks, activities
+
+const linkSelect = {
+  contact: contactRefSelect,
+  company: companyRefSelect,
+  lead: leadRefSelect,
+  deal: dealRefSelect,
+} as const;
+
+type LinkRefs = {
+  contact: { id: number; firstName: string; lastName: string | null; deletedAt: Date | null } | null;
+  company: { id: number; name: string; deletedAt: Date | null } | null;
+  lead: { id: number; name: string; deletedAt: Date | null } | null;
+  deal: { id: number; title: string; deletedAt: Date | null } | null;
+};
+
+/** The one record a task or activity is attached to, if it is still live. */
+export function recordLink(row: LinkRefs) {
+  const contact = live(row.contact);
+  if (contact) return { type: "contact" as const, id: contact.id, label: fullName(contact) };
+  const company = live(row.company);
+  if (company) return { type: "company" as const, id: company.id, label: company.name };
+  const lead = live(row.lead);
+  if (lead) return { type: "lead" as const, id: lead.id, label: lead.name };
+  const deal = live(row.deal);
+  if (deal) return { type: "deal" as const, id: deal.id, label: deal.title };
+  return null;
+}
+
+export const taskSelect = {
+  id: true,
+  title: true,
+  description: true,
+  dueAt: true,
+  status: true,
+  priority: true,
+  completedAt: true,
+  assignedToId: true,
+  createdAt: true,
+  updatedAt: true,
+  deletedAt: true,
+  assignedTo: { select: userRefSelect },
+  createdBy: { select: userRefSelect },
+  ...linkSelect,
+} satisfies Prisma.TaskSelect;
+
+export type TaskRow = Prisma.TaskGetPayload<{ select: typeof taskSelect }>;
+
+export function formatTask(row: TaskRow, now = new Date()) {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    dueAt: row.dueAt,
+    status: row.status,
+    priority: row.priority,
+    completedAt: row.completedAt,
+    overdue: row.status === "open" && row.dueAt !== null && row.dueAt < now,
+    assignedTo: row.assignedTo,
+    createdBy: row.createdBy,
+    link: recordLink(row),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}
+
+export const activitySelect = {
+  id: true,
+  type: true,
+  body: true,
+  occurredAt: true,
+  meta: true,
+  createdAt: true,
+  user: { select: userRefSelect },
+  ...linkSelect,
+} satisfies Prisma.ActivitySelect;
+
+export type ActivityRow = Prisma.ActivityGetPayload<{ select: typeof activitySelect }>;
+
+export function formatActivity(row: ActivityRow) {
+  return {
+    id: row.id,
+    type: row.type,
+    body: row.body,
+    occurredAt: row.occurredAt,
+    meta: row.meta,
+    user: row.user,
+    link: recordLink(row),
+    createdAt: row.createdAt,
+  };
+}
