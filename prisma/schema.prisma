@@ -50,6 +50,52 @@ enum ItemStatus {
   damaged
 }
 
+enum LeadSource {
+  website
+  referral
+  phone
+  email
+  social
+  other
+}
+
+enum LeadStatus {
+  new
+  contacted
+  qualified
+  won
+  lost
+}
+
+// Pipeline columns, in board order.
+enum DealStage {
+  new
+  contacted
+  qualified
+  won
+  lost
+}
+
+enum TaskStatus {
+  open
+  done
+}
+
+enum TaskPriority {
+  low
+  normal
+  high
+}
+
+// status_change is written by the system only.
+enum ActivityType {
+  note
+  call
+  email
+  meeting
+  status_change
+}
+
 model Role {
   id              Int              @id @default(autoincrement())
   name            String           @unique @db.VarChar(50)
@@ -106,6 +152,15 @@ model User {
   requestedAdjustments StockAdjustment[]    @relation("AdjustmentRequestedBy")
   reviewedAdjustments  StockAdjustment[]    @relation("AdjustmentReviewedBy")
   passwordResetTokens  PasswordResetToken[]
+
+  ownedCompanies Company[]  @relation("CompanyOwner")
+  ownedContacts  Contact[]  @relation("ContactOwner")
+  contact        Contact?   @relation("ContactUser")
+  assignedLeads  Lead[]     @relation("LeadAssignee")
+  assignedDeals  Deal[]     @relation("DealAssignee")
+  assignedTasks  Task[]     @relation("TaskAssignee")
+  createdTasks   Task[]     @relation("TaskCreatedBy")
+  activities     Activity[] @relation("ActivityUser")
 
   @@index([roleId])
   @@index([status])
@@ -318,4 +373,209 @@ model StockAdjustmentLine {
 
   @@index([adjustmentId])
   @@map("stock_adjustment_lines")
+}
+
+// ---------------------------------------------------------------------
+// CRM
+//
+// Company, Contact, Lead, Deal and Task are soft deleted (deletedAt), like
+// users. Deleting one for good sets links from other rows to null and
+// removes the activities attached to it.
+// ---------------------------------------------------------------------
+
+// A client business. Also the account later used by orders, invoices and
+// the client portal.
+model Company {
+  id        Int       @id @default(autoincrement())
+  name      String    @db.VarChar(200)
+  industry  String?   @db.VarChar(100)
+  email     String?   @db.VarChar(191)
+  phone     String?   @db.VarChar(30)
+  address   String?   @db.Text
+  website   String?   @db.VarChar(255)
+  notes     String?   @db.Text
+  ownerId   Int?      @map("owner_id")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  owner      User?      @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  contacts   Contact[]
+  deals      Deal[]
+  tasks      Task[]
+  activities Activity[]
+
+  @@index([ownerId])
+  @@index([name])
+  @@index([deletedAt])
+  @@map("companies")
+}
+
+model Contact {
+  id        Int       @id @default(autoincrement())
+  firstName String    @map("first_name") @db.VarChar(100)
+  lastName  String?   @map("last_name") @db.VarChar(100)
+  email     String?   @db.VarChar(191)
+  phone     String?   @db.VarChar(30)
+  jobTitle  String?   @map("job_title") @db.VarChar(150)
+  companyId Int?      @map("company_id")
+  ownerId   Int?      @map("owner_id")
+  notes     String?   @db.Text
+  // Portal login for this contact; must be a client-role user.
+  userId    Int?      @unique @map("user_id")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  company        Company?   @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  owner          User?      @relation("ContactOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  user           User?      @relation("ContactUser", fields: [userId], references: [id], onDelete: SetNull)
+  deals          Deal[]
+  tasks          Task[]
+  activities     Activity[]
+  convertedLeads Lead[]     @relation("LeadConvertedContact")
+
+  @@index([ownerId])
+  @@index([companyId])
+  @@index([deletedAt])
+  @@map("contacts")
+}
+
+model Lead {
+  id                 Int        @id @default(autoincrement())
+  name               String     @db.VarChar(150)
+  email              String?    @db.VarChar(191)
+  phone              String?    @db.VarChar(30)
+  companyName        String?    @map("company_name") @db.VarChar(200)
+  service            String?    @db.VarChar(150)
+  message            String?    @db.Text
+  source             LeadSource @default(other)
+  status             LeadStatus @default(new)
+  assignedToId       Int?       @map("assigned_to_id")
+  notes              String?    @db.Text
+  lostReason         String?    @map("lost_reason") @db.Text
+  convertedContactId Int?       @map("converted_contact_id")
+  convertedDealId    Int?       @map("converted_deal_id")
+  convertedAt        DateTime?  @map("converted_at")
+  createdAt          DateTime   @default(now()) @map("created_at")
+  updatedAt          DateTime   @updatedAt @map("updated_at")
+  deletedAt          DateTime?  @map("deleted_at")
+
+  assignedTo       User?      @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  convertedContact Contact?   @relation("LeadConvertedContact", fields: [convertedContactId], references: [id], onDelete: SetNull)
+  convertedDeal    Deal?      @relation("LeadConvertedDeal", fields: [convertedDealId], references: [id], onDelete: SetNull)
+  deals            Deal[]     @relation("DealLead")
+  tasks            Task[]
+  activities       Activity[]
+
+  @@index([assignedToId])
+  @@index([status])
+  @@index([source])
+  @@index([createdAt])
+  @@index([convertedContactId])
+  @@index([deletedAt])
+  @@map("leads")
+}
+
+model Deal {
+  id                Int       @id @default(autoincrement())
+  title             String    @db.VarChar(200)
+  value             Decimal   @default(0) @db.Decimal(12, 2)
+  stage             DealStage @default(new)
+  // Order inside the stage column; 0 is the top.
+  position          Int       @default(0)
+  expectedCloseDate DateTime? @map("expected_close_date") @db.Date
+  companyId         Int?      @map("company_id")
+  contactId         Int?      @map("contact_id")
+  leadId            Int?      @map("lead_id")
+  assignedToId      Int?      @map("assigned_to_id")
+  notes             String?   @db.Text
+  lostReason        String?   @map("lost_reason") @db.Text
+  // Set when the deal enters won or lost, cleared when it leaves them.
+  closedAt          DateTime? @map("closed_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  deletedAt         DateTime? @map("deleted_at")
+
+  company        Company?   @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact        Contact?   @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  lead           Lead?      @relation("DealLead", fields: [leadId], references: [id], onDelete: SetNull)
+  assignedTo     User?      @relation("DealAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  convertedLeads Lead[]     @relation("LeadConvertedDeal")
+  tasks          Task[]
+  activities     Activity[]
+
+  @@index([stage, position])
+  @@index([assignedToId])
+  @@index([companyId])
+  @@index([contactId])
+  @@index([leadId])
+  @@index([deletedAt])
+  @@map("deals")
+}
+
+// A to-do for one user, linked to at most one CRM record.
+model Task {
+  id           Int          @id @default(autoincrement())
+  title        String       @db.VarChar(200)
+  description  String?      @db.Text
+  dueAt        DateTime?    @map("due_at")
+  status       TaskStatus   @default(open)
+  priority     TaskPriority @default(normal)
+  assignedToId Int          @map("assigned_to_id")
+  createdById  Int?         @map("created_by_id")
+  completedAt  DateTime?    @map("completed_at")
+  contactId    Int?         @map("contact_id")
+  companyId    Int?         @map("company_id")
+  leadId       Int?         @map("lead_id")
+  dealId       Int?         @map("deal_id")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+  deletedAt    DateTime?    @map("deleted_at")
+
+  // Restrict: a user can't be removed for good while tasks are assigned to them.
+  assignedTo User     @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  createdBy  User?    @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  contact    Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  company    Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  lead       Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  deal       Deal?    @relation(fields: [dealId], references: [id], onDelete: SetNull)
+
+  @@index([assignedToId, status])
+  @@index([dueAt])
+  @@index([contactId])
+  @@index([companyId])
+  @@index([leadId])
+  @@index([dealId])
+  @@index([deletedAt])
+  @@map("tasks")
+}
+
+// Timeline entry on one CRM record. Append-only.
+model Activity {
+  id         Int          @id @default(autoincrement())
+  type       ActivityType
+  body       String       @db.Text
+  occurredAt DateTime     @default(now()) @map("occurred_at")
+  userId     Int?         @map("user_id")
+  contactId  Int?         @map("contact_id")
+  companyId  Int?         @map("company_id")
+  leadId     Int?         @map("lead_id")
+  dealId     Int?         @map("deal_id")
+  // e.g. { from, to } for status_change.
+  meta       Json?
+  createdAt  DateTime     @default(now()) @map("created_at")
+
+  user    User?    @relation("ActivityUser", fields: [userId], references: [id], onDelete: SetNull)
+  contact Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead    Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  deal    Deal?    @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@index([contactId, occurredAt])
+  @@index([companyId, occurredAt])
+  @@index([leadId, occurredAt])
+  @@index([dealId, occurredAt])
+  @@index([occurredAt])
+  @@map("activities")
 }
