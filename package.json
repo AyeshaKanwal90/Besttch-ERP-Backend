@@ -16,6 +16,7 @@
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
     "prisma:studio": "prisma studio",
+    "job:overdue": "tsx src/jobs/runOverdue.ts",
     "test": "jest --runInBand",
     "test:integration": "jest --runInBand --config jest.integration.config.js",
     "test:all": "npm test && npm run test:integration"
