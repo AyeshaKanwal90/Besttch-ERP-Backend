@@ -121,6 +121,23 @@ enum PaymentMethod {
   other
 }
 
+// Fulfilment board columns, in order.
+enum ShipmentStatus {
+  pending
+  packed
+  shipped
+  delivered
+}
+
+enum ShipmentEventType {
+  created
+  status_change
+  delay_flagged
+  delay_cleared
+  note
+  assigned
+}
+
 model Role {
   id              Int              @id @default(autoincrement())
   name            String           @unique @db.VarChar(50)
@@ -193,6 +210,10 @@ model User {
   invoiceHistory   InvoiceStatusHistory[] @relation("InvoiceHistoryUser")
   recordedPayments Payment[]              @relation("PaymentRecordedBy")
 
+  assignedShipments Shipment[]      @relation("ShipmentAssignee")
+  createdShipments  Shipment[]      @relation("ShipmentCreatedBy")
+  shipmentEvents    ShipmentEvent[] @relation("ShipmentEventUser")
+
   @@index([roleId])
   @@index([status])
   @@map("users")
@@ -228,6 +249,7 @@ model Warehouse {
   incomingTransfers StockMovement[]       @relation("MovementToWarehouse")
   items             Item[]
   adjustmentLines   StockAdjustmentLine[]
+  shipments         Shipment[]
 
   @@map("warehouses")
 }
@@ -278,6 +300,7 @@ model Product {
   adjustmentLines StockAdjustmentLine[]
   orderLines      OrderLine[]
   invoiceLines    InvoiceLine[]
+  shipmentItems   ShipmentItem[]
 
   @@index([barcode])
   @@index([categoryId])
@@ -308,6 +331,7 @@ model Item {
   product        Product         @relation(fields: [productId], references: [id])
   warehouse      Warehouse       @relation(fields: [warehouseId], references: [id])
   stockMovements StockMovement[]
+  shipmentItems  ShipmentItem[]
 
   @@index([productId])
   @@index([warehouseId])
@@ -332,6 +356,8 @@ model StockMovement {
   adjustmentId    Int?           @map("adjustment_id")
   // Set when the movement came from fulfilling an order.
   orderId         Int?           @map("order_id")
+  // Set when the movement came from shipping a shipment.
+  shipmentId      Int?           @map("shipment_id")
   // Null for movements recorded by the system (e.g. opening balances).
   userId          Int?           @map("user_id")
   type            MovementType
@@ -348,6 +374,7 @@ model StockMovement {
   item          Item?            @relation(fields: [itemId], references: [id], onDelete: Restrict)
   adjustment    StockAdjustment? @relation(fields: [adjustmentId], references: [id], onDelete: Restrict)
   order         Order?           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  shipment      Shipment?        @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
   // Restrict: who made a stock change must never be lost.
   user          User?            @relation("MovementUser", fields: [userId], references: [id], onDelete: Restrict)
 
@@ -358,6 +385,7 @@ model StockMovement {
   @@index([createdAt])
   @@index([adjustmentId])
   @@index([orderId])
+  @@index([shipmentId])
   @@map("stock_movements")
 }
 
@@ -443,6 +471,7 @@ model Company {
   activities Activity[]
   orders     Order[]
   invoices   Invoice[]
+  shipments  Shipment[]
 
   @@index([ownerId])
   @@index([name])
@@ -672,6 +701,7 @@ model Order {
   lines          OrderLine[]
   invoices       Invoice[]
   stockMovements StockMovement[]
+  shipments      Shipment[]
 
   @@index([status])
   @@index([companyId])
@@ -794,4 +824,91 @@ model Payment {
   @@index([invoiceId])
   @@index([paidAt])
   @@map("payments")
+}
+
+// ---------------------------------------------------------------------
+// Logistics: shipments, the items they carry and their timeline
+//
+// One shipment per order. A shipment made from a confirmed order picks
+// in-stock items and sells them when it is shipped (stockOnShip); one made
+// from an already fulfilled order carries the items the order sold.
+// ---------------------------------------------------------------------
+
+model Shipment {
+  id                 Int            @id @default(autoincrement())
+  shipmentNumber     String         @unique @map("shipment_number") @db.VarChar(30)
+  orderId            Int            @map("order_id")
+  // Copied from the order.
+  companyId          Int            @map("company_id")
+  carrier            String?        @db.VarChar(100)
+  trackingNumber     String?        @map("tracking_number") @db.VarChar(100)
+  status             ShipmentStatus @default(pending)
+  assignedToId       Int?           @map("assigned_to_id")
+  // Kept after delivery, for reporting.
+  isDelayed          Boolean        @default(false) @map("is_delayed")
+  delayReason        String?        @map("delay_reason") @db.Text
+  expectedDeliveryAt DateTime?      @map("expected_delivery_at") @db.Date
+  shippedAt          DateTime?      @map("shipped_at")
+  deliveredAt        DateTime?      @map("delivered_at")
+  notes              String?        @db.Text
+  // True when shipping marks the items sold (made from a confirmed order).
+  stockOnShip        Boolean        @default(true) @map("stock_on_ship")
+  // Preferred warehouse to pick from.
+  warehouseId        Int?           @map("warehouse_id")
+  createdById        Int?           @map("created_by_id")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+
+  order          Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  assignedTo     User?           @relation("ShipmentAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy      User?           @relation("ShipmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  warehouse      Warehouse?      @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  items          ShipmentItem[]
+  events         ShipmentEvent[]
+  stockMovements StockMovement[]
+
+  @@index([orderId])
+  @@index([companyId])
+  @@index([status, expectedDeliveryAt])
+  @@index([assignedToId])
+  @@index([carrier])
+  @@index([createdAt])
+  @@map("shipments")
+}
+
+model ShipmentItem {
+  id         Int @id @default(autoincrement())
+  shipmentId Int @map("shipment_id")
+  itemId     Int @map("item_id")
+  // Denormalised for display.
+  productId  Int @map("product_id")
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  item     Item     @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([shipmentId, itemId])
+  @@index([itemId])
+  @@index([productId])
+  @@map("shipment_items")
+}
+
+// Append-only timeline of a shipment.
+model ShipmentEvent {
+  id         Int               @id @default(autoincrement())
+  shipmentId Int               @map("shipment_id")
+  type       ShipmentEventType
+  fromStatus ShipmentStatus?   @map("from_status")
+  toStatus   ShipmentStatus?   @map("to_status")
+  note       String?           @db.Text
+  userId     Int?              @map("user_id")
+  at         DateTime          @default(now())
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  user     User?    @relation("ShipmentEventUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([shipmentId, at])
+  @@index([at])
+  @@map("shipment_events")
 }
