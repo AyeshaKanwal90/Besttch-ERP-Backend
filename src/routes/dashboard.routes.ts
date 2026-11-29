@@ -16,6 +16,11 @@ const router = Router();
  *       holds { openLeads, newLeadsThisWeek, openDealValue, tasksDueToday,
  *       overdueTasks }, scoped like the CRM lists (staff see their own
  *       records), or null for users without any CRM view permission.
+ *       `erp` holds { revenueThisMonth, revenueLastMonth, revenueTotal
+ *       (payments by paidAt), totalOrders, openOrders, ordersThisMonth,
+ *       outstandingInvoices, overdueInvoices, paidInvoices: { count, amount } }.
+ *       Money figures are null unless the user has invoices.view or
+ *       accounts.view; erp is null without any order or invoice permission.
  *     responses:
  *       200:
  *         description: Dashboard statistics retrieved successfully

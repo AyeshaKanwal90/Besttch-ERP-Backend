@@ -161,3 +161,59 @@ export async function getCompanyAccount(id: number) {
     orderCount,
   };
 }
+
+/**
+ * The dashboard's ERP block. invoices.view or accounts.view get every
+ * figure; orders.view / invoices.view.limited (staff) get the counts with
+ * every money figure null. Null without any of these permissions.
+ */
+export async function getDashboardStats(permissions: Set<string>) {
+  const full = permissions.has("invoices.view") || permissions.has("accounts.view");
+  const seesOrders = full || permissions.has("orders.view");
+  const seesInvoices = full || permissions.has("invoices.view.limited");
+  if (!seesOrders && !seesInvoices) return null;
+
+  const now = new Date();
+  const today = todayDate(now);
+  const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+
+  const sumOf = (where: Prisma.InvoiceWhereInput) =>
+    prisma.invoice.aggregate({ where, _count: { _all: true }, _sum: { total: true, amountPaid: true } });
+  const revenue = (where: Prisma.PaymentWhereInput) =>
+    full ? prisma.payment.aggregate({ where, _sum: { amount: true } }).then((r) => money(r._sum.amount)) : Promise.resolve(null);
+
+  const [revenueThisMonth, revenueLastMonth, revenueTotal, totalOrders, openOrders, ordersThisMonth, outstanding, overdue, paid] =
+    await Promise.all([
+      revenue({ paidAt: { gte: thisMonth } }),
+      revenue({ paidAt: { gte: lastMonth, lt: thisMonth } }),
+      revenue({}),
+      seesOrders ? prisma.order.count() : null,
+      seesOrders ? prisma.order.count({ where: { status: { in: ["draft", "confirmed"] } } }) : null,
+      seesOrders ? prisma.order.count({ where: { createdAt: { gte: thisMonth } } }) : null,
+      seesInvoices ? sumOf({ status: { in: ["sent", "overdue"] } }) : null,
+      seesInvoices ? sumOf(statusFilter("overdue", today)) : null,
+      seesInvoices ? sumOf({ status: "paid" }) : null,
+    ]);
+
+  const block = (agg: Awaited<ReturnType<typeof sumOf>> | null, amount: "due" | "total") => {
+    if (!agg) return null;
+    const value =
+      amount === "due"
+        ? new Prisma.Decimal(agg._sum.total ?? 0).minus(agg._sum.amountPaid ?? 0)
+        : new Prisma.Decimal(agg._sum.total ?? 0);
+    return { count: agg._count._all, amount: full ? money(value) : null };
+  };
+
+  return {
+    revenueThisMonth,
+    revenueLastMonth,
+    revenueTotal,
+    totalOrders,
+    openOrders,
+    ordersThisMonth,
+    outstandingInvoices: block(outstanding, "due"),
+    overdueInvoices: block(overdue, "due"),
+    paidInvoices: block(paid, "total"),
+  };
+}

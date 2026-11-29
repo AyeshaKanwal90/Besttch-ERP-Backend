@@ -117,3 +117,58 @@ describe("GET /api/accounts/companies/:id", () => {
     expect((await request(app).get("/api/accounts/companies/9").set(as(FAKE_STAFF))).status).toBe(403);
   });
 });
+
+describe("dashboard erp block", () => {
+  const { getDashboardStats } = jest.requireActual("../src/services/accounts.service") as typeof import("../src/services/accounts.service");
+  const perms = (...names: string[]) => new Set(names);
+
+  function erpData() {
+    db.payment.aggregate
+      .mockResolvedValueOnce({ _sum: { amount: D("100.50") } })
+      .mockResolvedValueOnce({ _sum: { amount: null } })
+      .mockResolvedValueOnce({ _sum: { amount: D("900.00") } });
+    db.order.count.mockResolvedValueOnce(5).mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+    db.invoice.aggregate
+      .mockResolvedValueOnce({ _count: { _all: 3 }, _sum: { total: D("300.00"), amountPaid: D("50.00") } })
+      .mockResolvedValueOnce({ _count: { _all: 1 }, _sum: { total: D("100.00"), amountPaid: D(0) } })
+      .mockResolvedValueOnce({ _count: { _all: 2 }, _sum: { total: D("400.00"), amountPaid: D("400.00") } });
+  }
+
+  it("gives every figure to invoices.view / accounts.view", async () => {
+    erpData();
+    expect(await getDashboardStats(perms("invoices.view", "orders.view"))).toEqual({
+      revenueThisMonth: 100.5,
+      revenueLastMonth: 0,
+      revenueTotal: 900,
+      totalOrders: 5,
+      openOrders: 2,
+      ordersThisMonth: 1,
+      outstandingInvoices: { count: 3, amount: 250 },
+      overdueInvoices: { count: 1, amount: 100 },
+      paidInvoices: { count: 2, amount: 400 },
+    });
+    expect(db.order.count.mock.calls[1][0]).toEqual({ where: { status: { in: ["draft", "confirmed"] } } });
+  });
+
+  it("gives staff the counts with every money figure null", async () => {
+    db.order.count.mockResolvedValue(4);
+    db.invoice.aggregate.mockResolvedValue({ _count: { _all: 1 }, _sum: { total: D(10), amountPaid: D(0) } });
+
+    const stats = await getDashboardStats(perms("orders.view", "orders.fulfil", "invoices.view.limited"));
+
+    expect(stats).toMatchObject({
+      revenueThisMonth: null,
+      revenueLastMonth: null,
+      revenueTotal: null,
+      totalOrders: 4,
+      outstandingInvoices: { count: 1, amount: null },
+      overdueInvoices: { count: 1, amount: null },
+      paidInvoices: { count: 1, amount: null },
+    });
+    expect(db.payment.aggregate).not.toHaveBeenCalled();
+  });
+
+  it("is null without order or invoice permissions", async () => {
+    expect(await getDashboardStats(perms("dashboard.view", "invoices.view.own"))).toBeNull();
+  });
+});
