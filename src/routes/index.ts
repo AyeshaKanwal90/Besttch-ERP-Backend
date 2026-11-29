@@ -14,6 +14,7 @@ import crmRoutes from "./crm.routes";
 import settingsRoutes from "./settings.routes";
 import ordersRoutes from "./orders.routes";
 import invoicesRoutes from "./invoices.routes";
+import accountsRoutes from "./accounts.routes";
 const router = Router();
 
 router.use("/auth", authRoutes);
@@ -32,4 +33,5 @@ router.use("/crm", crmRoutes);
 router.use("/settings", settingsRoutes);
 router.use("/orders", ordersRoutes);
 router.use("/invoices", invoicesRoutes);
+router.use("/accounts", accountsRoutes);
 export default router;
