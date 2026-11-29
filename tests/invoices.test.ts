@@ -23,6 +23,7 @@ beforeEach(() => {
 describe("invoice access", () => {
   it.each([
     ["get", "/api/invoices"],
+    ["get", "/api/invoices/export"],
     ["get", "/api/invoices/1"],
     ["get", "/api/invoices/1/pdf"],
     ["post", "/api/invoices"],

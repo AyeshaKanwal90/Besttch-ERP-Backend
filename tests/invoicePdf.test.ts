@@ -51,3 +51,27 @@ describe("GET /api/invoices/:id/pdf", () => {
     expect(res.headers["access-control-expose-headers"]).toContain("Content-Disposition");
   });
 });
+
+describe("GET /api/invoices/export", () => {
+  it("exports the filtered invoices as a dated CSV attachment", async () => {
+    db.invoice.findMany.mockResolvedValue([
+      invoiceRow({ status: "sent", number: "INV-2026-0001", company: { id: 1, name: "Northwind, Inc" } }),
+      invoiceRow({ id: 2, company: { id: 2, name: "=HYPERLINK()" } }),
+    ]);
+
+    const res = await request(app).get("/api/invoices/export?status=sent&sort=issueDate&direction=asc").set(as(FAKE_STAFF));
+
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/^text\/csv/);
+    const today = new Date();
+    const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    expect(res.headers["content-disposition"]).toBe(`attachment; filename="invoices-${stamp}.csv"`);
+    const lines = res.text.trim().split("\r\n");
+    expect(lines[0]).toBe("Number,Company,Status,Issue date,Due date,Subtotal,Tax,Total,Paid,Due");
+    expect(lines[1]).toBe('INV-2026-0001,"Northwind, Inc",sent,2026-11-20,2099-12-20,100.00,8.25,108.25,0.00,108.25');
+    expect(lines[2].startsWith("Draft #2,'=HYPERLINK(),draft")).toBe(true);
+    const args = db.invoice.findMany.mock.calls[0][0];
+    expect(args.orderBy[0]).toEqual({ issueDate: "asc" });
+    expect(args.where.AND[1]).toMatchObject({ status: "sent" });
+  });
+});

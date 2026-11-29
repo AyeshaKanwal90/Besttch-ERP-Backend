@@ -78,6 +78,34 @@ router.post("/", requireAuth, canManage, invoicesController.create);
 
 /**
  * @openapi
+ * /invoices/export:
+ *   get:
+ *     tags:
+ *       - Invoices
+ *     summary: Export invoices as CSV
+ *     description: >
+ *       Same filters and permission as the list. A `text/csv` attachment
+ *       named invoices-YYYY-MM-DD.csv with number, company, status, issue
+ *       date, due date, subtotal, tax, total, paid and due.
+ *     parameters:
+ *       - { in: query, name: search, schema: { type: string } }
+ *       - { in: query, name: status, schema: { type: string, enum: [draft, sent, paid, overdue, cancelled] } }
+ *       - { in: query, name: companyId, schema: { type: integer } }
+ *       - { in: query, name: orderId, schema: { type: integer } }
+ *       - { in: query, name: from, schema: { type: string, format: date } }
+ *       - { in: query, name: to, schema: { type: string, format: date } }
+ *       - { in: query, name: sort, schema: { type: string, enum: [issueDate, dueDate, total, number, createdAt] } }
+ *       - { in: query, name: direction, schema: { type: string, enum: [asc, desc] } }
+ *     responses:
+ *       200:
+ *         description: The CSV file
+ *         content:
+ *           text/csv: {}
+ */
+router.get("/export", requireAuth, canView, invoicesController.exportCsv);
+
+/**
+ * @openapi
  * /invoices/{id}:
  *   get:
  *     tags:

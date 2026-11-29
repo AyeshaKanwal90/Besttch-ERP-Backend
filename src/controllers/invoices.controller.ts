@@ -16,6 +16,7 @@ import * as invoicesService from "../services/invoices.service";
 import * as paymentsService from "../services/payments.service";
 import { buildInvoicePdf } from "../services/invoicePdf.service";
 import { sendInvoice } from "../services/invoiceSend.service";
+import { exportInvoicesCsv } from "../services/invoiceExport.service";
 
 export const list = asyncHandler(async (req: Request, res: Response) => {
   const { per_page, ...query } = parseOrThrow(listInvoicesQuerySchema, req.query);
@@ -81,4 +82,12 @@ export const send = asyncHandler(async (req: Request, res: Response) => {
   const id = idParam(req);
   const input = parseOrThrow(sendInvoiceSchema, req.body ?? {});
   success(res, await sendInvoice(id, input, req.user!.id), "Invoice sent");
+});
+
+export const exportCsv = asyncHandler(async (req: Request, res: Response) => {
+  const { per_page: _perPage, page: _page, ...query } = parseOrThrow(listInvoicesQuerySchema, req.query);
+  const { csv, fileName } = await exportInvoicesCsv(query);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+  res.status(200).send(csv);
 });
