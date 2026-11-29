@@ -9,9 +9,9 @@ import { ROLES } from "./roles";
  *   .assigned - only records assigned to the user (staff)
  *   .own      - only the user's own records (client portal)
  *
- * Some areas (logistics) have no endpoints yet. Their
- * permissions are defined now so roles can be configured once and the
- * frontend can rely on one list.
+ * Some permissions (the client portal ones) have no endpoints yet. They
+ * are defined now so roles can be configured once and the frontend can
+ * rely on one list.
  */
 export const PERMISSIONS = [
   // Dashboards
@@ -82,8 +82,8 @@ export const PERMISSIONS = [
   { name: "shipments.view.assigned", group: "Logistics", description: "View assigned shipments" },
   { name: "shipments.view.own", group: "Logistics", description: "View own shipment status and tracking" },
   { name: "shipments.create", group: "Logistics", description: "Create shipments" },
-  { name: "shipments.manage", group: "Logistics", description: "Edit any shipment" },
-  { name: "shipments.update_status", group: "Logistics", description: "Update shipment status and notes" },
+  { name: "shipments.manage", group: "Logistics", description: "Edit, assign and delete any shipment, and move shipments back a step" },
+  { name: "shipments.update_status", group: "Logistics", description: "Move shipments forward, flag delays and add notes (staff: assigned shipments only)" },
   { name: "fulfilment.view", group: "Logistics", description: "View the fulfilment board" },
   { name: "fulfilment.move", group: "Logistics", description: "Move shipments through fulfilment statuses" },
   { name: "shipment_reports.view", group: "Logistics", description: "View and export shipment reports" },
@@ -161,7 +161,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     "stock_adjustments.submit",
     "low_stock.view",
     "shipments.view.assigned",
-    "shipments.create",
     "shipments.update_status",
     "fulfilment.view",
     "fulfilment.move",

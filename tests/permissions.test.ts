@@ -108,6 +108,20 @@ describe("default role permissions", () => {
       expect(staff).not.toContain(name);
     }
   });
+
+  it("lets staff work only on assigned shipments, without creating or managing them", () => {
+    const staff = DEFAULT_ROLE_PERMISSIONS.staff;
+    expect(staff).toEqual(
+      expect.arrayContaining(["shipments.view.assigned", "shipments.update_status", "fulfilment.view", "fulfilment.move", "shipment_reports.view.team"])
+    );
+    for (const name of ["shipments.view", "shipments.create", "shipments.manage", "shipment_reports.view"]) {
+      expect(staff).not.toContain(name);
+    }
+    expect(DEFAULT_ROLE_PERMISSIONS.admin).toEqual(
+      expect.arrayContaining(["shipments.view", "shipments.create", "shipments.manage", "shipments.update_status", "shipment_reports.view"])
+    );
+    expect(DEFAULT_ROLE_PERMISSIONS.client).toEqual(["shipments.view.own", "invoices.view.own", "accounts.view.own", "support.create.own"]);
+  });
 });
 
 describe("getRolePermissions", () => {
