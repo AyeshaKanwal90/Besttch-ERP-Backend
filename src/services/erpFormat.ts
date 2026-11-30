@@ -62,6 +62,12 @@ export const orderSelect = {
     orderBy: { id: "desc" },
     take: 1,
   },
+  // The latest shipment (an order has at most one).
+  shipments: {
+    select: { id: true, shipmentNumber: true, status: true },
+    orderBy: { id: "desc" },
+    take: 1,
+  },
 } satisfies Prisma.OrderSelect;
 
 export const orderDetailSelect = {
@@ -95,6 +101,7 @@ export function formatOrder(row: OrderRow) {
     subtotal: money(row.subtotal),
     lineCount: row._count.lines,
     invoice: invoice ? { id: invoice.id, number: invoice.number, status: effectiveStatus(invoice) } : null,
+    shipment: row.shipments[0] ?? null,
     createdBy: row.createdBy,
     confirmedAt: row.confirmedAt,
     fulfilledAt: row.fulfilledAt,

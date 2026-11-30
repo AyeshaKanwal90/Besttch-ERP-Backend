@@ -17,8 +17,9 @@ const canManage = requirePermission("orders.manage");
  *     summary: List orders
  *     description: >
  *       Requires `orders.view`. Each order embeds company, contact,
- *       createdBy, lineCount and its latest non-cancelled invoice
- *       ({ id, number, status } or null). Money is a number.
+ *       createdBy, lineCount, its latest non-cancelled invoice
+ *       ({ id, number, status } or null) and its shipment
+ *       ({ id, shipmentNumber, status } or null). Money is a number.
  *     parameters:
  *       - { in: query, name: search, schema: { type: string }, description: Order number or company name }
  *       - { in: query, name: status, schema: { type: string, enum: [draft, confirmed, fulfilled, cancelled] } }
@@ -110,7 +111,10 @@ router.patch("/:id", requireAuth, canManage, ordersController.update);
  *     tags:
  *       - Orders
  *     summary: Cancel an order
- *     description: Requires `orders.manage`. Draft or confirmed orders only; fulfilled orders answer 422.
+ *     description: >
+ *       Requires `orders.manage`. Draft or confirmed orders only; fulfilled
+ *       orders answer 422, and so do orders with a pending or packed
+ *       shipment ("Delete the shipment first").
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *     requestBody:
@@ -163,7 +167,8 @@ router.post("/:id/confirm", requireAuth, canManage, ordersController.confirm);
  *       them sold at the line's unit price, writes an out/sale stock
  *       movement per item with orderId, and stores the item ids on the line.
  *       If stock ran out since confirming, 422 and nothing changes. Only one
- *       of two concurrent fulfils wins.
+ *       of two concurrent fulfils wins. An order with a pending or packed
+ *       shipment answers 422: shipping that shipment fulfils it.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *     requestBody:

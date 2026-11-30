@@ -243,14 +243,31 @@ export async function updateOrder(id: number, input: UpdateOrderInput) {
   });
 }
 
-/** Draft or confirmed -> cancelled. Fulfilled orders can't be cancelled. */
-export async function cancelOrder(id: number, reason?: string | null) {
-  const claimed = await prisma.order.updateMany({
-    where: { id, status: { in: ["draft", "confirmed"] } },
-    data: { status: "cancelled", cancelledAt: new Date(), cancelReason: reason ?? null },
+/** The order's shipment that hasn't shipped yet, if any. */
+async function openShipment(db: Db, orderId: number) {
+  return db.shipment.findFirst({
+    where: { orderId, status: { in: ["pending", "packed"] } },
+    select: { shipmentNumber: true },
   });
-  if (claimed.count !== 1) await refuse(prisma, id, "cancel");
-  return getOrder(id);
+}
+
+/**
+ * Draft or confirmed -> cancelled. Fulfilled orders can't be cancelled,
+ * nor orders with a pending or packed shipment (it holds their items).
+ */
+export async function cancelOrder(id: number, reason?: string | null) {
+  return prisma.$transaction(async (tx) => {
+    // Serialises with shipment creation.
+    await lockStock(tx);
+    if (await openShipment(tx, id)) throw ApiError.unprocessable("Delete the shipment first");
+
+    const claimed = await tx.order.updateMany({
+      where: { id, status: { in: ["draft", "confirmed"] } },
+      data: { status: "cancelled", cancelledAt: new Date(), cancelReason: reason ?? null },
+    });
+    if (claimed.count !== 1) await refuse(tx, id, "cancel");
+    return getOrder(id, tx);
+  });
 }
 
 // Serialises the stock checks of confirm and fulfil, so two orders can't
@@ -342,7 +359,8 @@ export async function pickItems(tx: Tx, productId: number, quantity: number, war
  * Confirmed -> fulfilled, in one transaction: picks in-stock items for
  * every line, marks them sold at the line's unit price, writes an
  * out/sale stock movement per item and stores the item ids on the line.
- * If stock ran out since the order was confirmed nothing changes.
+ * If stock ran out since the order was confirmed nothing changes. Orders
+ * with a pending or packed shipment are fulfilled by shipping it instead.
  */
 export async function fulfilOrder(id: number, options: { warehouseId?: number | null; userId: number }) {
   const warehouseId = options.warehouseId ?? null;
@@ -354,6 +372,10 @@ export async function fulfilOrder(id: number, options: { warehouseId?: number | 
   return prisma.$transaction(
     async (tx) => {
       await lockStock(tx);
+      const shipment = await openShipment(tx, id);
+      if (shipment) {
+        throw ApiError.unprocessable(`This order ships with ${shipment.shipmentNumber}; mark the shipment shipped instead`);
+      }
       const claimed = await tx.order.updateMany({
         where: { id, status: "confirmed" },
         data: { status: "fulfilled", fulfilledAt: new Date() },
