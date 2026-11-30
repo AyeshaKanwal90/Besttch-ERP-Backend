@@ -24,6 +24,9 @@ const MODELS = [
   "stockMovement",
   "user",
   "rolePermission",
+  "shipment",
+  "shipmentItem",
+  "shipmentEvent",
 ];
 const METHODS = [
   "findMany",
@@ -99,6 +102,7 @@ export function orderRow(overrides: Record<string, unknown> = {}) {
     contact: { id: 1, firstName: "Maria", lastName: "Lopez", email: "maria@northwind.test" },
     createdBy: userRef(2),
     invoices: [],
+    shipments: [],
     _count: { lines: 2 },
     lines: [
       {

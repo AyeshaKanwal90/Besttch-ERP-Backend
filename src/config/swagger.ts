@@ -94,6 +94,10 @@ const swaggerOptions: swaggerJsdoc.Options = {
         description: "Invoiced, paid and outstanding balances",
       },
       {
+        name: "Logistics",
+        description: "Shipments, the fulfilment board, delays, timelines and shipment reports",
+      },
+      {
         name: "Health",
         description: "Server health",
       },

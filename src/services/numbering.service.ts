@@ -1,9 +1,9 @@
 import { Prisma } from "@prisma/client";
 
-export type NumberPrefix = "ORD" | "INV";
+export type NumberPrefix = "ORD" | "INV" | "SHP";
 
 /**
- * Takes the next number for `prefix` and `year`, e.g. "INV-2026-0007".
+ * Takes the next number for `prefix` and `year`, e.g. "INV-2026-0007" or "SHP-2026-0001".
  *
  * Must run inside the transaction that stores the number. The upsert
  * locks the sequence row until that transaction ends, so concurrent

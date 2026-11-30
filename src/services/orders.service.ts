@@ -257,7 +257,7 @@ export async function cancelOrder(id: number, reason?: string | null) {
 // both reserve or take the last units. Held until the transaction ends.
 const STOCK_LOCK_KEY = 72_410_001;
 
-async function lockStock(tx: Tx) {
+export async function lockStock(tx: Tx) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(${STOCK_LOCK_KEY}::bigint)`;
 }
 
@@ -301,14 +301,21 @@ export async function confirmOrder(id: number) {
   });
 }
 
-/** In-stock items of a product: the preferred warehouse first, then the oldest. */
-async function pickItems(tx: Tx, productId: number, quantity: number, warehouseId: number | null, taken: Set<number>) {
+// Items held by a shipment that hasn't shipped yet stay in stock but are
+// spoken for, so neither fulfilment nor another shipment may take them.
+const NOT_ON_A_SHIPMENT = { shipmentItems: { none: { shipment: { status: { in: ["pending", "packed"] } } } } } satisfies Prisma.ItemWhereInput;
+
+/**
+ * In-stock items of a product that no unshipped shipment holds: the
+ * preferred warehouse first, then the oldest.
+ */
+export async function pickItems(tx: Tx, productId: number, quantity: number, warehouseId: number | null, taken: Set<number>) {
   const select = { id: true, warehouseId: true } as const;
   const orderBy = [{ createdAt: "asc" as const }, { id: "asc" as const }];
 
   const preferred = warehouseId
     ? await tx.item.findMany({
-        where: { productId, status: "in_stock", warehouseId, id: { notIn: [...taken] } },
+        where: { productId, status: "in_stock", warehouseId, id: { notIn: [...taken] }, ...NOT_ON_A_SHIPMENT },
         select,
         orderBy,
         take: quantity,
@@ -322,6 +329,7 @@ async function pickItems(tx: Tx, productId: number, quantity: number, warehouseI
       status: "in_stock",
       id: { notIn: [...taken, ...preferred.map((item) => item.id)] },
       ...(warehouseId ? { warehouseId: { not: warehouseId } } : {}),
+      ...NOT_ON_A_SHIPMENT,
     },
     select,
     orderBy,

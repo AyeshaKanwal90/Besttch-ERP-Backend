@@ -15,6 +15,7 @@ import settingsRoutes from "./settings.routes";
 import ordersRoutes from "./orders.routes";
 import invoicesRoutes from "./invoices.routes";
 import accountsRoutes from "./accounts.routes";
+import shipmentsRoutes from "./shipments.routes";
 const router = Router();
 
 router.use("/auth", authRoutes);
@@ -34,4 +35,5 @@ router.use("/settings", settingsRoutes);
 router.use("/orders", ordersRoutes);
 router.use("/invoices", invoicesRoutes);
 router.use("/accounts", accountsRoutes);
+router.use("/shipments", shipmentsRoutes);
 export default router;
