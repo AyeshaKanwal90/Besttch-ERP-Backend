@@ -16,6 +16,7 @@ import ordersRoutes from "./orders.routes";
 import invoicesRoutes from "./invoices.routes";
 import accountsRoutes from "./accounts.routes";
 import shipmentsRoutes from "./shipments.routes";
+import shipmentReportsRoutes from "./shipmentReports.routes";
 const router = Router();
 
 router.use("/auth", authRoutes);
@@ -35,5 +36,7 @@ router.use("/settings", settingsRoutes);
 router.use("/orders", ordersRoutes);
 router.use("/invoices", invoicesRoutes);
 router.use("/accounts", accountsRoutes);
+// Before /shipments, whose /:id would otherwise catch "reports".
+router.use("/shipments/reports", shipmentReportsRoutes);
 router.use("/shipments", shipmentsRoutes);
 export default router;
