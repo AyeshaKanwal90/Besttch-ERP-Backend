@@ -3,6 +3,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS } from "../src/constants/permissions";
 import { seedErpDemo } from "./seedErp";
+import { seedLogisticsDemo } from "./seedLogistics";
 
 const prisma = new PrismaClient();
 
@@ -140,6 +141,12 @@ async function main() {
     console.log("Skipping ERP demo data (SEED_DEMO_ERP=false).");
   } else {
     await seedErpDemo(prisma);
+  }
+
+  if (process.env.SEED_DEMO_LOGISTICS === "false") {
+    console.log("Skipping logistics demo data (SEED_DEMO_LOGISTICS=false).");
+  } else {
+    await seedLogisticsDemo(prisma);
   }
 
   console.log("\nSeed complete.\n");
