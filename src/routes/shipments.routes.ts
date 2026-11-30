@@ -5,6 +5,7 @@ import { requireAnyPermission, requireAuth, requirePermission } from "../middlew
 const router = Router();
 
 const canView = requireAnyPermission("shipments.view", "shipments.view.assigned", "shipments.view.own");
+const canUpdate = requirePermission("shipments.update_status");
 const canManage = requirePermission("shipments.manage");
 
 /**
@@ -196,5 +197,104 @@ router.delete("/:id", requireAuth, canManage, shipmentsController.remove);
  *         description: Events
  */
 router.get("/:id/timeline", requireAuth, canView, shipmentsController.timeline);
+
+/**
+ * @openapi
+ * /shipments/{id}/status:
+ *   patch:
+ *     tags:
+ *       - Logistics
+ *     summary: Move a shipment
+ *     description: >
+ *       Requires `shipments.update_status` or `fulfilment.move` (staff:
+ *       assigned shipments only). Forward one step at a time (pending ->
+ *       packed -> shipped -> delivered); skipping answers 422. Back one step
+ *       needs `shipments.manage` (403) and a note (422); shipped -> packed
+ *       does not restore stock, delivered -> shipped clears deliveredAt.
+ *       Shipping needs a carrier (on the shipment or in the body) and sets
+ *       shippedAt; with stockOnShip it sells the items in one transaction
+ *       (out/sale movements with orderId and shipmentId) and fulfils the
+ *       order, never twice. 409 if someone else moved it first.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [status]
+ *             properties:
+ *               status: { type: string, enum: [pending, packed, shipped, delivered] }
+ *               note: { type: string }
+ *               carrier: { type: string }
+ *               trackingNumber: { type: string }
+ *     responses:
+ *       200:
+ *         description: Shipment moved (ShipmentDetail)
+ *       422:
+ *         description: Illegal move, missing note or carrier, or an item is no longer in stock
+ */
+router.patch(
+  "/:id/status",
+  requireAuth,
+  requireAnyPermission("shipments.update_status", "fulfilment.move"),
+  shipmentsController.move
+);
+
+/**
+ * @openapi
+ * /shipments/{id}/delay:
+ *   post:
+ *     tags:
+ *       - Logistics
+ *     summary: Flag or clear a delay
+ *     description: >
+ *       Requires `shipments.update_status` (staff: assigned only). Flagging
+ *       needs a reason (422); an expectedDeliveryAt in the body moves the
+ *       expected date. Delivered shipments answer 422.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [isDelayed]
+ *             properties:
+ *               isDelayed: { type: boolean }
+ *               reason: { type: string }
+ *               expectedDeliveryAt: { type: string, format: date }
+ *     responses:
+ *       200:
+ *         description: ShipmentDetail
+ */
+router.post("/:id/delay", requireAuth, canUpdate, shipmentsController.delay);
+
+/**
+ * @openapi
+ * /shipments/{id}/notes:
+ *   post:
+ *     tags:
+ *       - Logistics
+ *     summary: Add a note to the timeline
+ *     description: Requires `shipments.update_status` (staff assigned only).
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [note]
+ *             properties:
+ *               note: { type: string }
+ *     responses:
+ *       201:
+ *         description: ShipmentEvent
+ */
+router.post("/:id/notes", requireAuth, canUpdate, shipmentsController.addNote);
 
 export default router;

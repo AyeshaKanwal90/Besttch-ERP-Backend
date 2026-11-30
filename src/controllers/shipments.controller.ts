@@ -6,11 +6,15 @@ import { parseOrThrow } from "../validators/validate";
 import {
   boardQuerySchema,
   createShipmentSchema,
+  delaySchema,
   listShipmentsQuerySchema,
+  moveShipmentSchema,
+  noteSchema,
   updateShipmentSchema,
 } from "../validators/shipments.validator";
 import { crmActor } from "../services/crmAccess";
 import * as shipmentsService from "../services/shipments.service";
+import * as statusService from "../services/shipmentStatus.service";
 
 export const list = asyncHandler(async (req: Request, res: Response) => {
   const { per_page, ...query } = parseOrThrow(listShipmentsQuerySchema, req.query);
@@ -44,6 +48,25 @@ export const update = asyncHandler(async (req: Request, res: Response) => {
   const id = idParam(req);
   const input = parseOrThrow(updateShipmentSchema, req.body ?? {});
   success(res, await shipmentsService.updateShipment(await crmActor(req), id, input), "Shipment updated");
+});
+
+export const move = asyncHandler(async (req: Request, res: Response) => {
+  const id = idParam(req);
+  const input = parseOrThrow(moveShipmentSchema, req.body ?? {});
+  success(res, await statusService.moveShipment(await crmActor(req), id, input), `Shipment marked ${input.status}`);
+});
+
+export const delay = asyncHandler(async (req: Request, res: Response) => {
+  const id = idParam(req);
+  const input = parseOrThrow(delaySchema, req.body ?? {});
+  const message = input.isDelayed ? "Shipment flagged as delayed" : "Delay cleared";
+  success(res, await statusService.setDelay(await crmActor(req), id, input), message);
+});
+
+export const addNote = asyncHandler(async (req: Request, res: Response) => {
+  const id = idParam(req);
+  const { note } = parseOrThrow(noteSchema, req.body ?? {});
+  success(res, await statusService.addNote(await crmActor(req), id, note), "Note added", 201);
 });
 
 export const remove = asyncHandler(async (req: Request, res: Response) => {
