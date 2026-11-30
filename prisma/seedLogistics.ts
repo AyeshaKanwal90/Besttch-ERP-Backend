@@ -149,8 +149,8 @@ export async function seedLogisticsDemo(prisma: PrismaClient) {
     created: -10, carrier: "UPS", tracking: "1Z84A2E10356789876", assignedToId: id.liam, expected: -3,
     packed: -9, shipped: -8, delay: { on: -3, reason: "Customs inspection at the border" },
   });
-  const o10 = await newOrder(id.northwind, id.dock, "Docking station for reception", -20);
-  await ship(o10, { created: -20, carrier: "DHL", tracking: "JD014600006281730001", assignedToId: id.liam, expected: -15, packed: -19, shipped: -18, delivered: -15 });
+  const o10 = await newOrder(id.northwind, id.dock, "Docking station for reception", -16);
+  await ship(o10, { created: -16, carrier: "DHL", tracking: "JD014600006281730001", assignedToId: id.liam, expected: -11, packed: -15, shipped: -14, delivered: -11 });
   const o7 = await newOrder(id.northwind, id.mouse, "Replacement mouse", -2);
   await ship(o7, { created: -2, carrier: "FedEx", assignedToId: id.diego, expected: 4, packed: -1 });
   const o8 = await newOrder(id.globex, id.dock, "Dock for the Shelbyville depot", -1);
