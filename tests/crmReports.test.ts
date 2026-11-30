@@ -10,6 +10,8 @@ jest.mock("../src/config/prisma", () => {
 
 // The ERP block has its own tests (tests/accounts.test.ts).
 jest.mock("../src/services/accounts.service", () => ({ getDashboardStats: jest.fn().mockResolvedValue(null) }));
+// So is the logistics block (tests/shipmentDashboard.test.ts).
+jest.mock("../src/services/shipmentReports.service", () => ({ getDashboardStats: jest.fn().mockResolvedValue(null) }));
 
 jest.mock("../src/services/inventoryReports.service", () => ({
   countLowStockProducts: jest.fn().mockResolvedValue(0),

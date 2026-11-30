@@ -21,6 +21,10 @@ const router = Router();
  *       outstandingInvoices, overdueInvoices, paidInvoices: { count, amount } }.
  *       Money figures are null unless the user has invoices.view or
  *       accounts.view; erp is null without any order or invoice permission.
+ *       `logistics` holds { inTransit, deliveredThisMonth, delayed (flagged,
+ *       not delivered), pending, packed, recentShipments (5 newest) }, scoped
+ *       like the shipment lists (staff: assigned to them), or null without
+ *       any shipments view permission.
  *     responses:
  *       200:
  *         description: Dashboard statistics retrieved successfully
