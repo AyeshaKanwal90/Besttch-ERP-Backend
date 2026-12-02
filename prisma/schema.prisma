@@ -129,6 +129,13 @@ enum ShipmentStatus {
   delivered
 }
 
+// Support requests from the client portal.
+enum SupportTicketStatus {
+  open
+  answered
+  closed
+}
+
 enum ShipmentEventType {
   created
   status_change
@@ -213,6 +220,10 @@ model User {
   assignedShipments Shipment[]      @relation("ShipmentAssignee")
   createdShipments  Shipment[]      @relation("ShipmentCreatedBy")
   shipmentEvents    ShipmentEvent[] @relation("ShipmentEventUser")
+
+  createdTickets  SupportTicket[]  @relation("TicketCreatedBy")
+  closedTickets   SupportTicket[]  @relation("TicketClosedBy")
+  supportMessages SupportMessage[] @relation("SupportMessageAuthor")
 
   @@index([roleId])
   @@index([status])
@@ -472,6 +483,7 @@ model Company {
   orders     Order[]
   invoices   Invoice[]
   shipments  Shipment[]
+  tickets    SupportTicket[]
 
   @@index([ownerId])
   @@index([name])
@@ -504,6 +516,7 @@ model Contact {
   convertedLeads Lead[]     @relation("LeadConvertedContact")
   orders         Order[]
   invoices       Invoice[]
+  tickets        SupportTicket[]
 
   @@index([ownerId])
   @@index([companyId])
@@ -911,4 +924,52 @@ model ShipmentEvent {
   @@index([shipmentId, at])
   @@index([at])
   @@map("shipment_events")
+}
+
+// ---------------------------------------------------------------------
+// Support: requests raised by client users in the portal and answered
+// by staff. A client reply sets the ticket back to open, a staff reply
+// to answered. Numbered REQ-YYYY-NNNN in the creating transaction.
+// ---------------------------------------------------------------------
+
+model SupportTicket {
+  id            Int                 @id @default(autoincrement())
+  ticketNumber  String              @unique @map("ticket_number") @db.VarChar(30)
+  subject       String              @db.VarChar(150)
+  status        SupportTicketStatus @default(open)
+  companyId     Int                 @map("company_id")
+  contactId     Int?                @map("contact_id")
+  createdById   Int                 @map("created_by_id")
+  lastMessageAt DateTime            @default(now()) @map("last_message_at")
+  closedAt      DateTime?           @map("closed_at")
+  closedById    Int?                @map("closed_by_id")
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+
+  company   Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  contact   Contact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  createdBy User             @relation("TicketCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  closedBy  User?            @relation("TicketClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  messages  SupportMessage[]
+
+  @@index([companyId, lastMessageAt])
+  @@index([status, lastMessageAt])
+  @@index([createdById])
+  @@map("support_tickets")
+}
+
+// Append-only conversation on a ticket.
+model SupportMessage {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int      @map("ticket_id")
+  body      String   @db.Text
+  authorId  Int      @map("author_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User          @relation("SupportMessageAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt])
+  @@index([authorId])
+  @@map("support_messages")
 }

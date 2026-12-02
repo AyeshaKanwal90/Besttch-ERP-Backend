@@ -60,6 +60,10 @@ export const env = {
   },
   mailFrom: process.env.MAIL_FROM ?? "BestTech <no-reply@besttch.com>",
 
+  // Where new support requests and client replies are emailed when the
+  // business settings have no companyEmail. Optional.
+  supportEmail: process.env.SUPPORT_EMAIL?.trim() || undefined,
+
   // Public URL of this API, used to build links to uploaded files.
   publicApiUrl: (process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`).replace(/\/+$/, ""),
 
