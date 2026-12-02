@@ -98,6 +98,14 @@ const swaggerOptions: swaggerJsdoc.Options = {
         description: "Shipments, the fulfilment board, delays, timelines and shipment reports",
       },
       {
+        name: "Client portal",
+        description: "The client's own company: invoices, orders, shipments, profile and support requests",
+      },
+      {
+        name: "Support",
+        description: "The internal support inbox: client requests, replies and closing",
+      },
+      {
         name: "Health",
         description: "Server health",
       },
