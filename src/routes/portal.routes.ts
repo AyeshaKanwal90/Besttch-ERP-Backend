@@ -15,6 +15,58 @@ const router = Router();
 
 router.use(requireAuth, requireClient);
 
+/**
+ * @openapi
+ * /portal/me:
+ *   get:
+ *     tags:
+ *       - Client portal
+ *     summary: The client's account, contact, company and portal permissions
+ *     description: >
+ *       Any authenticated client, linked or not. Returns { user: { id,
+ *       name, email, phone }, contact: { id, firstName, lastName, phone,
+ *       jobTitle } | null, company: { id, name, email, phone, address,
+ *       website } | null (null = not linked yet), permissions: { invoices,
+ *       downloadInvoices, orders, shipments, support, account, profile } }.
+ *     responses:
+ *       200:
+ *         description: The client's profile
+ *       403:
+ *         description: Not a client account
+ *   patch:
+ *     tags:
+ *       - Client portal
+ *     summary: Update the client's own profile
+ *     description: >
+ *       Requires `profile.update.own`. Name and phone of the account, and
+ *       firstName, lastName, phone and jobTitle of the linked contact (422
+ *       when contact fields are sent without a linked contact). Email,
+ *       company and password can't be changed here (password: PUT
+ *       /auth/me or the forgot-password flow). Returns the same shape as GET.
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name: { type: string }
+ *               phone: { type: string, nullable: true }
+ *               contact:
+ *                 type: object
+ *                 properties:
+ *                   firstName: { type: string }
+ *                   lastName: { type: string, nullable: true }
+ *                   phone: { type: string, nullable: true }
+ *                   jobTitle: { type: string, nullable: true }
+ *     responses:
+ *       200:
+ *         description: Profile updated
+ *       422:
+ *         description: Validation failed
+ */
+router.get("/me", portalController.me);
+router.patch("/me", requirePermission("profile.update.own"), portalController.updateMe);
+
 // ------------------------------------------------- linked clients only
 router.use(requirePortalCompany);
 

@@ -3,10 +3,16 @@ import { asyncHandler } from "../utils/asyncHandler";
 import { paginated, success } from "../utils/apiResponse";
 import { idParam } from "../utils/params";
 import { parseOrThrow } from "../validators/validate";
-import { portalInvoicesQuerySchema, portalOrdersQuerySchema, portalShipmentsQuerySchema } from "../validators/portal.validator";
+import {
+  portalInvoicesQuerySchema,
+  portalOrdersQuerySchema,
+  portalShipmentsQuerySchema,
+  updatePortalMeSchema,
+} from "../validators/portal.validator";
 import { portalCompanyId } from "../middleware/portal";
 import * as invoices from "../services/portalInvoices.service";
 import * as orders from "../services/portalOrders.service";
+import * as profile from "../services/portalProfile.service";
 
 /**
  * Client portal handlers. The company always comes from the session
@@ -53,4 +59,13 @@ export const getShipment = asyncHandler(async (req: Request, res: Response) => {
 
 export const shipmentTimeline = asyncHandler(async (req: Request, res: Response) => {
   success(res, await orders.getPortalShipmentTimeline(portalCompanyId(req), idParam(req)));
+});
+
+export const me = asyncHandler(async (req: Request, res: Response) => {
+  success(res, await profile.getPortalMe(req.user!.id, req.user!.roleName));
+});
+
+export const updateMe = asyncHandler(async (req: Request, res: Response) => {
+  const input = parseOrThrow(updatePortalMeSchema, req.body ?? {});
+  success(res, await profile.updatePortalMe(req.user!.id, req.user!.roleName, input), "Profile updated");
 });
