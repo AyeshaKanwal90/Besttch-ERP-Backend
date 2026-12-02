@@ -3,9 +3,10 @@ import { asyncHandler } from "../utils/asyncHandler";
 import { paginated, success } from "../utils/apiResponse";
 import { idParam } from "../utils/params";
 import { parseOrThrow } from "../validators/validate";
-import { portalInvoicesQuerySchema } from "../validators/portal.validator";
+import { portalInvoicesQuerySchema, portalOrdersQuerySchema, portalShipmentsQuerySchema } from "../validators/portal.validator";
 import { portalCompanyId } from "../middleware/portal";
 import * as invoices from "../services/portalInvoices.service";
+import * as orders from "../services/portalOrders.service";
 
 /**
  * Client portal handlers. The company always comes from the session
@@ -28,4 +29,28 @@ export const invoicePdf = asyncHandler(async (req: Request, res: Response) => {
   res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
   res.setHeader("Content-Length", pdf.length);
   res.status(200).end(pdf);
+});
+
+export const listOrders = asyncHandler(async (req: Request, res: Response) => {
+  const { per_page, ...query } = parseOrThrow(portalOrdersQuerySchema, req.query);
+  const { orders: rows, meta } = await orders.listPortalOrders(portalCompanyId(req), { ...query, perPage: per_page });
+  paginated(res, rows, meta);
+});
+
+export const getOrder = asyncHandler(async (req: Request, res: Response) => {
+  success(res, await orders.getPortalOrder(portalCompanyId(req), idParam(req)));
+});
+
+export const listShipments = asyncHandler(async (req: Request, res: Response) => {
+  const { per_page, ...query } = parseOrThrow(portalShipmentsQuerySchema, req.query);
+  const { shipments, meta } = await orders.listPortalShipments(portalCompanyId(req), { ...query, perPage: per_page });
+  paginated(res, shipments, meta);
+});
+
+export const getShipment = asyncHandler(async (req: Request, res: Response) => {
+  success(res, await orders.getPortalShipment(portalCompanyId(req), idParam(req)));
+});
+
+export const shipmentTimeline = asyncHandler(async (req: Request, res: Response) => {
+  success(res, await orders.getPortalShipmentTimeline(portalCompanyId(req), idParam(req)));
 });

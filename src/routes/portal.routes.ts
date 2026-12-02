@@ -89,4 +89,109 @@ router.get("/invoices/:id", requirePermission("invoices.view.own"), portalContro
  */
 router.get("/invoices/:id/pdf", requirePermission("invoices.view.own", "invoices.download.own"), portalController.invoicePdf);
 
+/**
+ * @openapi
+ * /portal/orders:
+ *   get:
+ *     tags:
+ *       - Client portal
+ *     summary: The company's order history
+ *     description: >
+ *       Requires `orders.view.own`. Draft orders are never shown. Newest
+ *       first, as PortalOrder { id, orderNumber, status, subtotal,
+ *       lineCount, createdAt, confirmedAt, fulfilledAt, cancelledAt,
+ *       invoice: {id, number, status}|null (issued only), shipment:
+ *       {id, shipmentNumber, status}|null }.
+ *     parameters:
+ *       - { in: query, name: status, schema: { type: string, enum: [confirmed, fulfilled, cancelled] } }
+ *       - { in: query, name: page, schema: { type: integer, default: 1 } }
+ *       - { in: query, name: per_page, schema: { type: integer, default: 15, maximum: 100 } }
+ *     responses:
+ *       200:
+ *         description: Paginated orders
+ */
+router.get("/orders", requirePermission("orders.view.own"), portalController.listOrders);
+
+/**
+ * @openapi
+ * /portal/orders/{id}:
+ *   get:
+ *     tags:
+ *       - Client portal
+ *     summary: One of the company's orders
+ *     description: >
+ *       Requires `orders.view.own`. PortalOrder plus lines { product:
+ *       {name, sku}, quantity, unitPrice, lineTotal }. 404 for drafts and
+ *       other companies' orders.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200:
+ *         description: The order
+ *       404:
+ *         description: Not found (or not the caller's)
+ */
+router.get("/orders/:id", requirePermission("orders.view.own"), portalController.getOrder);
+
+/**
+ * @openapi
+ * /portal/shipments:
+ *   get:
+ *     tags:
+ *       - Client portal
+ *     summary: The company's shipments
+ *     description: >
+ *       Requires `shipments.view.own`. Newest first, in the ClientShipment
+ *       shape { id, shipmentNumber, status, carrier, trackingNumber,
+ *       expectedDeliveryAt, shippedAt, deliveredAt, isDelayed, order:
+ *       {orderNumber} }.
+ *     parameters:
+ *       - { in: query, name: status, schema: { type: string, enum: [pending, packed, shipped, delivered] } }
+ *       - { in: query, name: page, schema: { type: integer, default: 1 } }
+ *       - { in: query, name: per_page, schema: { type: integer, default: 15, maximum: 100 } }
+ *     responses:
+ *       200:
+ *         description: Paginated shipments
+ */
+router.get("/shipments", requirePermission("shipments.view.own"), portalController.listShipments);
+
+/**
+ * @openapi
+ * /portal/shipments/{id}:
+ *   get:
+ *     tags:
+ *       - Client portal
+ *     summary: One of the company's shipments
+ *     description: Requires `shipments.view.own`. ClientShipment; 404 for other companies' shipments.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200:
+ *         description: The shipment
+ *       404:
+ *         description: Not found (or not the caller's)
+ */
+router.get("/shipments/:id", requirePermission("shipments.view.own"), portalController.getShipment);
+
+/**
+ * @openapi
+ * /portal/shipments/{id}/timeline:
+ *   get:
+ *     tags:
+ *       - Client portal
+ *     summary: A shipment's status history
+ *     description: >
+ *       Requires `shipments.view.own`. status_change, delay_flagged and
+ *       delay_cleared events only, oldest first, as { type, fromStatus,
+ *       toStatus, at, note: null } (no notes, no users).
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200:
+ *         description: The events
+ *       404:
+ *         description: Not found (or not the caller's)
+ */
+router.get("/shipments/:id/timeline", requirePermission("shipments.view.own"), portalController.shipmentTimeline);
+
 export default router;
