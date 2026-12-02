@@ -86,7 +86,8 @@ async function userForInvite(contact: Awaited<ReturnType<typeof findContact>>, i
 
 async function sendInvitation(userId: number, companyName: string) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, name: true, email: true } });
-  const link = await issuePasswordLink(user.id, INVITE_TOKEN_TTL_MS);
+  // invite=1 makes the reset page say "Set your password"; the token works the same.
+  const link = `${await issuePasswordLink(user.id, INVITE_TOKEN_TTL_MS)}&invite=1`;
 
   try {
     await sendMail({

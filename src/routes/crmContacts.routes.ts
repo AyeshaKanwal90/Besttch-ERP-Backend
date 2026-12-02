@@ -153,7 +153,7 @@ router.post("/:id/restore", requireAuth, canManage, contactsController.restore);
  *       `{ invite: true, email?, name? }` creates a client user (email
  *       defaults to the contact's email, name to its full name) with an
  *       unusable password, links it, and emails an invitation with a
- *       set-password link ($APP_URL/reset-password?token=..., valid 72
+ *       set-password link ($APP_URL/reset-password?token=...&invite=1, valid 72
  *       hours, redeemed with POST /auth/reset-password). An email already
  *       used by a staff/admin account is refused (422); one used by an
  *       unlinked client user is linked. 409 when the contact already has a

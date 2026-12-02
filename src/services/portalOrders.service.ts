@@ -4,7 +4,7 @@ import { ApiError } from "../utils/ApiError";
 import { money } from "../utils/money";
 import { pageMeta } from "./crmAccess";
 import { effectiveStatus } from "./erpFormat";
-import { formatClientShipment, shipmentSelect } from "./shipmentFormat";
+import { formatClientShipment, ShipmentRow, shipmentSelect } from "./shipmentFormat";
 
 /**
  * Orders and shipments in the client portal. Every function takes the
@@ -126,6 +126,11 @@ export async function recentPortalOrders(companyId: number, take = 5) {
 
 // ---------------------------------------------------------------- shipments
 
+/** The logistics ClientShipment shape, with the order's id so the portal can link to it. */
+export function formatPortalShipment(row: ShipmentRow) {
+  return { ...formatClientShipment(row), order: { id: row.order.id, orderNumber: row.order.orderNumber } };
+}
+
 /** Newest first, in the logistics ClientShipment shape. */
 export async function listPortalShipments(companyId: number, params: Page & { status?: ShipmentStatus }) {
   const where: Prisma.ShipmentWhereInput = { AND: [portalShipmentScope(companyId), params.status ? { status: params.status } : {}] };
@@ -139,7 +144,7 @@ export async function listPortalShipments(companyId: number, params: Page & { st
       take: params.perPage,
     }),
   ]);
-  return { shipments: rows.map(formatClientShipment), meta: pageMeta(params.page, params.perPage, total) };
+  return { shipments: rows.map(formatPortalShipment), meta: pageMeta(params.page, params.perPage, total) };
 }
 
 async function findPortalShipment(companyId: number, id: number) {
@@ -149,7 +154,7 @@ async function findPortalShipment(companyId: number, id: number) {
 }
 
 export async function getPortalShipment(companyId: number, id: number) {
-  return formatClientShipment(await findPortalShipment(companyId, id));
+  return formatPortalShipment(await findPortalShipment(companyId, id));
 }
 
 /** Status and delay events only, oldest first, without notes or users. */
@@ -170,5 +175,5 @@ export async function activePortalShipments(companyId: number) {
     select: shipmentSelect,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
-  return rows.map(formatClientShipment);
+  return rows.map(formatPortalShipment);
 }

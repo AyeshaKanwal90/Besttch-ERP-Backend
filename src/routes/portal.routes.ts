@@ -219,7 +219,7 @@ router.get("/orders/:id", requirePermission("orders.view.own"), portalController
  *       Requires `shipments.view.own`. Newest first, in the ClientShipment
  *       shape { id, shipmentNumber, status, carrier, trackingNumber,
  *       expectedDeliveryAt, shippedAt, deliveredAt, isDelayed, order:
- *       {orderNumber} }.
+ *       {id, orderNumber} }.
  *     parameters:
  *       - { in: query, name: status, schema: { type: string, enum: [pending, packed, shipped, delivered] } }
  *       - { in: query, name: page, schema: { type: integer, default: 1 } }

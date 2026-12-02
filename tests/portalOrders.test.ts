@@ -94,6 +94,7 @@ describe("portal shipments", () => {
     expect(keys(res.body.data[0])).toEqual(
       ["carrier", "deliveredAt", "expectedDeliveryAt", "id", "isDelayed", "order", "shipmentNumber", "shippedAt", "status", "trackingNumber"].sort()
     );
+    expect(res.body.data[0].order).toEqual({ id: 1, orderNumber: "ORD-2026-0001" });
     expect(db.shipment.findMany.mock.calls[0][0].where).toEqual({ AND: [{ companyId: PORTAL_COMPANY_ID }, { status: "shipped" }] });
   });
 

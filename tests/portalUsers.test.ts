@@ -63,7 +63,7 @@ describe("POST /api/crm/contacts/:id/portal-user", () => {
     expect(expiresAt - before).toBeLessThanOrEqual(INVITE_TOKEN_TTL_MS + 5000);
     expect(mail).toHaveBeenCalledTimes(1);
     expect(mail.mock.calls[0][0]).toMatchObject({ to: "noah@initech.test", subject: "You're invited to the BestTech client portal" });
-    expect(mail.mock.calls[0][0].text).toMatch(/\/reset-password\?token=/);
+    expect(mail.mock.calls[0][0].text).toMatch(/\/reset-password\?token=[^\s&]+&invite=1/);
   });
 
   it("links an existing unlinked client user without an email", async () => {
