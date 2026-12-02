@@ -11,6 +11,7 @@ import {
   pageMeta,
 } from "./crmAccess";
 import { companySelect, contactSelect, dealSelect, formatCompany, formatContact, formatDeal } from "./crmFormat";
+import { listCompanyPortalUsers } from "./crmPortalUsers.service";
 
 export interface CompanyInput {
   name: string;
@@ -78,7 +79,7 @@ async function findVisible(actor: CrmActor, id: number) {
 export async function getCompany(actor: CrmActor, id: number) {
   const company = await findVisible(actor, id);
 
-  const [contacts, deals] = await Promise.all([
+  const [contacts, deals, portalUsers] = await Promise.all([
     prisma.contact.findMany({
       where: { AND: [{ companyId: id }, contactScope(actor)] },
       select: contactSelect,
@@ -89,9 +90,15 @@ export async function getCompany(actor: CrmActor, id: number) {
       select: dealSelect,
       orderBy: [{ createdAt: "desc" }],
     }),
+    listCompanyPortalUsers(id),
   ]);
 
-  return { ...formatCompany(company), contacts: contacts.map(formatContact), deals: deals.map(formatDeal) };
+  return {
+    ...formatCompany(company),
+    contacts: contacts.map(formatContact),
+    deals: deals.map(formatDeal),
+    portalUsers,
+  };
 }
 
 export async function createCompany(input: CompanyInput) {

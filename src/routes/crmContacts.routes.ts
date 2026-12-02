@@ -139,4 +139,84 @@ router.delete("/:id", requireAuth, canManage, contactsController.remove);
  */
 router.post("/:id/restore", requireAuth, canManage, contactsController.restore);
 
+/**
+ * @openapi
+ * /crm/contacts/{id}/portal-user:
+ *   post:
+ *     tags:
+ *       - CRM
+ *     summary: Give a contact a client portal login
+ *     description: >
+ *       Requires `crm.contacts.manage` and `users.create`. The contact must
+ *       belong to a company (422 otherwise). `{ userId }` links an existing
+ *       active client user that isn't linked to another contact.
+ *       `{ invite: true, email?, name? }` creates a client user (email
+ *       defaults to the contact's email, name to its full name) with an
+ *       unusable password, links it, and emails an invitation with a
+ *       set-password link ($APP_URL/reset-password?token=..., valid 72
+ *       hours, redeemed with POST /auth/reset-password). An email already
+ *       used by a staff/admin account is refused (422); one used by an
+ *       unlinked client user is linked. 409 when the contact already has a
+ *       different portal user.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               userId: { type: integer }
+ *               invite: { type: boolean }
+ *               email: { type: string, format: email }
+ *               name: { type: string }
+ *     responses:
+ *       200:
+ *         description: The contact, with `user` set
+ *       409:
+ *         description: The contact already has another portal user
+ *       422:
+ *         description: No company, or the user/email can't be used
+ *   delete:
+ *     tags:
+ *       - CRM
+ *     summary: Unlink a contact's portal login
+ *     description: >
+ *       Requires `crm.contacts.manage`. Only removes the link; the user
+ *       account stays (manage it on the Users page).
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200:
+ *         description: The contact, with `user` null
+ */
+router.post("/:id/portal-user", requireAuth, requirePermission("crm.contacts.manage", "users.create"), contactsController.linkPortalUser);
+router.delete("/:id/portal-user", requireAuth, canManage, contactsController.unlinkPortalUser);
+
+/**
+ * @openapi
+ * /crm/contacts/{id}/portal-user/resend:
+ *   post:
+ *     tags:
+ *       - CRM
+ *     summary: Re-send the portal invitation
+ *     description: >
+ *       Requires `crm.contacts.manage` and `users.create`. Emails a new
+ *       72-hour set-password link; earlier links stop working.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200:
+ *         description: Invitation sent (the contact)
+ *       422:
+ *         description: The contact has no active portal user or no company
+ */
+router.post(
+  "/:id/portal-user/resend",
+  requireAuth,
+  requirePermission("crm.contacts.manage", "users.create"),
+  contactsController.resendPortalInvite
+);
+
 export default router;

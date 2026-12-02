@@ -6,6 +6,8 @@ import { ApiError } from "../utils/ApiError";
 import { sendMail } from "./mail.service";
 
 export const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+// Client portal invitations use the same tokens, valid for longer.
+export const INVITE_TOKEN_TTL_MS = 72 * 60 * 60 * 1000; // 72 hours
 
 const INVALID_LINK = "This reset link is invalid or has expired. Please request a new one.";
 
@@ -28,25 +30,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
     return;
   }
 
-  const token = randomBytes(32).toString("base64url");
-  const now = new Date();
-
-  await prisma.$transaction([
-    // Only the newest link works.
-    prisma.passwordResetToken.updateMany({
-      where: { userId: user.id, usedAt: null },
-      data: { usedAt: now },
-    }),
-    prisma.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: hashResetToken(token),
-        expiresAt: new Date(now.getTime() + RESET_TOKEN_TTL_MS),
-      },
-    }),
-  ]);
-
-  const link = `${env.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
+  const link = await issuePasswordLink(user.id, RESET_TOKEN_TTL_MS);
 
   // Not awaited: waiting on SMTP would make responses for real accounts
   // measurably slower than for unknown ones.
@@ -64,6 +48,35 @@ export async function requestPasswordReset(email: string): Promise<void> {
       "If you didn't ask for this, you can ignore this email; your password won't change.",
     ].join("\n"),
   }).catch((err) => console.error("Failed to send password reset email:", err));
+}
+
+/**
+ * Creates a single-use set-password token valid for `ttlMs` and returns
+ * the frontend link for it (`${APP_URL}/reset-password?token=...`). Only
+ * the newest link works: earlier unused ones are invalidated. Used by the
+ * password reset and by client portal invitations; both are redeemed
+ * with resetPassword().
+ */
+export async function issuePasswordLink(userId: number, ttlMs: number): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  const now = new Date();
+
+  await prisma.$transaction([
+    // Only the newest link works.
+    prisma.passwordResetToken.updateMany({
+      where: { userId, usedAt: null },
+      data: { usedAt: now },
+    }),
+    prisma.passwordResetToken.create({
+      data: {
+        userId,
+        tokenHash: hashResetToken(token),
+        expiresAt: new Date(now.getTime() + ttlMs),
+      },
+    }),
+  ]);
+
+  return `${env.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
 }
 
 /**

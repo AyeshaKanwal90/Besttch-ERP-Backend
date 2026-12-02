@@ -21,3 +21,16 @@ export const listContactsQuerySchema = listQueryBase.extend({
   ownerId: z.coerce.number().int().positive().optional(),
   sort: z.enum(["name", "createdAt"]).default("createdAt"),
 });
+
+/** POST /crm/contacts/:id/portal-user: `{ userId }` or `{ invite: true, email?, name? }`. */
+export const linkPortalUserSchema = z
+  .object({
+    userId: optionalId,
+    invite: z.boolean({ message: "invite must be true or false" }).optional(),
+    email: optionalEmail,
+    name: optionalText(150),
+  })
+  .refine((body) => !!body.userId || body.invite === true, {
+    message: "Choose a client user, or send an invitation",
+    path: ["userId"],
+  });

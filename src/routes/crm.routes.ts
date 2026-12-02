@@ -1,6 +1,6 @@
 import { Router } from "express";
 import * as crmController from "../controllers/crm.controller";
-import { requireAnyPermission, requireAuth } from "../middleware/auth";
+import { requireAnyPermission, requireAuth, requirePermission } from "../middleware/auth";
 import companiesRoutes from "./crmCompanies.routes";
 import contactsRoutes from "./crmContacts.routes";
 import leadsRoutes from "./crmLeads.routes";
@@ -34,6 +34,22 @@ router.get(
   requireAnyPermission("crm.contacts.manage", "crm.leads.manage", "crm.deals.manage", "crm.tasks.manage"),
   crmController.assignees
 );
+
+/**
+ * @openapi
+ * /crm/portal-users/available:
+ *   get:
+ *     tags:
+ *       - CRM
+ *     summary: Client users that can be linked to a contact
+ *     description: >
+ *       Requires `crm.contacts.manage`. Active client users not linked to
+ *       any contact, by name, as UserRef { id, name, email }.
+ *     responses:
+ *       200:
+ *         description: Available client users
+ */
+router.get("/portal-users/available", requireAuth, requirePermission("crm.contacts.manage"), crmController.availablePortalUsers);
 
 router.use("/companies", companiesRoutes);
 router.use("/contacts", contactsRoutes);
