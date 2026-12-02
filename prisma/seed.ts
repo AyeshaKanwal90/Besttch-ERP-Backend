@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS } from "../src/constants/permissions";
 import { seedErpDemo } from "./seedErp";
 import { seedLogisticsDemo } from "./seedLogistics";
+import { seedPortalDemo } from "./seedPortal";
 
 const prisma = new PrismaClient();
 
@@ -149,13 +150,20 @@ async function main() {
     await seedLogisticsDemo(prisma);
   }
 
+  if (process.env.SEED_DEMO_PORTAL === "false") {
+    console.log("Skipping client portal demo data (SEED_DEMO_PORTAL=false).");
+  } else {
+    await seedPortalDemo(prisma);
+  }
+
   console.log("\nSeed complete.\n");
   console.log("========================================");
   console.log(" Seeded admin login");
   console.log(" Email:    admin@besttech.com");
   console.log(` Password: ${adminPassword}`);
   console.log("========================================");
-  console.log(" Sample staff/client users password: Password@123\n");
+  console.log(" Sample staff/client users password: Password@123");
+  console.log(" Portal clients: noah.williams@clientmail.com (Initech), fatima.al.sayed@clientmail.com (Northwind)\n");
 }
 
 function slugify(name: string) {
