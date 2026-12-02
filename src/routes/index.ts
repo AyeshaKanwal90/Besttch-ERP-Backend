@@ -18,6 +18,7 @@ import accountsRoutes from "./accounts.routes";
 import shipmentsRoutes from "./shipments.routes";
 import shipmentReportsRoutes from "./shipmentReports.routes";
 import portalRoutes from "./portal.routes";
+import supportRoutes from "./support.routes";
 const router = Router();
 
 router.use("/auth", authRoutes);
@@ -41,4 +42,5 @@ router.use("/accounts", accountsRoutes);
 router.use("/shipments/reports", shipmentReportsRoutes);
 router.use("/shipments", shipmentsRoutes);
 router.use("/portal", portalRoutes);
+router.use("/support", supportRoutes);
 export default router;

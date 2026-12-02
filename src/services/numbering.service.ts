@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 
-export type NumberPrefix = "ORD" | "INV" | "SHP";
+export type NumberPrefix = "ORD" | "INV" | "SHP" | "REQ";
 
 /**
  * Takes the next number for `prefix` and `year`, e.g. "INV-2026-0007" or "SHP-2026-0001".

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { queryDateOnly } from "./erp.validator";
-import { optionalText } from "./crm.validator";
+import { optionalText, queryDateFrom, queryDateTo } from "./crm.validator";
 
 /** Client portal (/api/portal) and support inbox (/api/support) validators. */
 
@@ -63,3 +63,13 @@ export const createTicketSchema = z.object({
 });
 
 export const ticketMessageSchema = z.object({ body: messageBody });
+
+export const supportTicketsQuerySchema = pageQuery.extend({
+  status: ticketStatusQuery,
+  companyId: z.preprocess(blankToUndefined, z.coerce.number().int().positive().optional()),
+  search: z.preprocess(blankToUndefined, z.string().trim().optional()),
+  from: queryDateFrom,
+  to: queryDateTo,
+  sort: z.enum(["lastMessageAt", "createdAt"]).default("lastMessageAt"),
+  direction: z.enum(["asc", "desc"]).optional(),
+});

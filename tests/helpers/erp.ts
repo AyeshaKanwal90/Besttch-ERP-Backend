@@ -27,6 +27,9 @@ const MODELS = [
   "shipment",
   "shipmentItem",
   "shipmentEvent",
+  "supportTicket",
+  "supportMessage",
+  "role",
 ];
 const METHODS = [
   "findMany",
