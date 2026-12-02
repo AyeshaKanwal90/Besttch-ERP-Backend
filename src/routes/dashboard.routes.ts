@@ -24,7 +24,8 @@ const router = Router();
  *       `logistics` holds { inTransit, deliveredThisMonth, delayed (flagged,
  *       not delivered), pending, packed, recentShipments (5 newest) }, scoped
  *       like the shipment lists (staff: assigned to them), or null without
- *       any shipments view permission.
+ *       any shipments view permission. `support` holds { open, answered }
+ *       support request counts, or null without support.view.
  *     responses:
  *       200:
  *         description: Dashboard statistics retrieved successfully

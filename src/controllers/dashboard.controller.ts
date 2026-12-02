@@ -8,13 +8,14 @@ import { crmActor } from "../services/crmAccess";
 import { getDashboardStats as getCrmStats } from "../services/crmReports.service";
 import { getDashboardStats as getErpStats } from "../services/accounts.service";
 import { getDashboardStats as getLogisticsStats } from "../services/shipmentReports.service";
+import { getSupportStats } from "../services/supportTickets.service";
 
 export const stats = asyncHandler(async (req: Request, res: Response) => {
   // Stock value is financial data; only roles that can see inventory
   // reports get it (staff don't by default).
   const canSeeValue = req.user ? await hasPermission(req.user.roleName, "inventory_reports.view") : false;
 
-  const [totalUsers, activeUsers, totalRoles, totalProducts, totalWarehouses, lowStockItems, outOfStockProducts, stock, crm, erp, logistics] = await Promise.all([
+  const [totalUsers, activeUsers, totalRoles, totalProducts, totalWarehouses, lowStockItems, outOfStockProducts, stock, crm, erp, logistics, support] = await Promise.all([
     prisma.user.count({ where: { deletedAt: null } }),
     prisma.user.count({ where: { deletedAt: null, status: "active" } }),
     prisma.role.count(),
@@ -29,6 +30,8 @@ export const stats = asyncHandler(async (req: Request, res: Response) => {
     crmActor(req).then((actor) => getErpStats(actor.permissions)),
     // Scoped like the shipment lists (staff: assigned); null without shipment access.
     crmActor(req).then(getLogisticsStats),
+    // Open (waiting on staff) and answered (waiting on the client) requests; null without support.view.
+    crmActor(req).then((actor) => getSupportStats(actor.permissions)),
   ]);
 
   success(res, {
@@ -49,5 +52,6 @@ export const stats = asyncHandler(async (req: Request, res: Response) => {
     crm,
     erp,
     logistics,
+    support,
   });
 });
