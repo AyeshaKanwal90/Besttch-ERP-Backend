@@ -72,6 +72,29 @@ router.use(requirePortalCompany);
 
 /**
  * @openapi
+ * /portal/dashboard:
+ *   get:
+ *     tags:
+ *       - Client portal
+ *     summary: The client portal home page
+ *     description: >
+ *       Any linked client. { company: {id, name}, currency: "USD", balance:
+ *       { outstanding, overdue, overdueCount } | null (accounts.view.own),
+ *       recentInvoices: PortalInvoice[5] | null (invoices.view.own),
+ *       activeShipments: PortalShipment[] not delivered | null
+ *       (shipments.view.own), recentOrders: PortalOrder[5] | null
+ *       (orders.view.own), openRequests: { count, recent: Ticket[3] } | null
+ *       (support.create.own; requests that aren't closed) }.
+ *     responses:
+ *       200:
+ *         description: The dashboard
+ *       403:
+ *         description: Not a client, or not linked to a company
+ */
+router.get("/dashboard", portalController.dashboard);
+
+/**
+ * @openapi
  * /portal/invoices:
  *   get:
  *     tags:
@@ -245,5 +268,102 @@ router.get("/shipments/:id", requirePermission("shipments.view.own"), portalCont
  *         description: Not found (or not the caller's)
  */
 router.get("/shipments/:id/timeline", requirePermission("shipments.view.own"), portalController.shipmentTimeline);
+
+/**
+ * @openapi
+ * /portal/tickets:
+ *   get:
+ *     tags:
+ *       - Client portal
+ *     summary: The company's support requests
+ *     description: >
+ *       Requires `support.create.own`. Every request of the client's company
+ *       (from any of its contacts), most recently active first, as Ticket
+ *       (without closedBy).
+ *     parameters:
+ *       - { in: query, name: status, schema: { type: string, enum: [open, answered, closed] } }
+ *       - { in: query, name: page, schema: { type: integer, default: 1 } }
+ *       - { in: query, name: per_page, schema: { type: integer, default: 15, maximum: 100 } }
+ *     responses:
+ *       200:
+ *         description: Paginated tickets
+ *   post:
+ *     tags:
+ *       - Client portal
+ *     summary: Submit an inquiry or request
+ *     description: >
+ *       Requires `support.create.own`. Creates an open request numbered
+ *       REQ-YYYY-NNNN for the client's company and emails the support inbox
+ *       (business companyEmail, else SUPPORT_EMAIL). Returns TicketDetail.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [subject, message]
+ *             properties:
+ *               subject: { type: string, maxLength: 150 }
+ *               message: { type: string, maxLength: 5000 }
+ *     responses:
+ *       201:
+ *         description: TicketDetail
+ *       422:
+ *         description: Validation failed
+ */
+router.get("/tickets", requirePermission("support.create.own"), portalController.listTickets);
+router.post("/tickets", requirePermission("support.create.own"), portalController.createTicket);
+
+/**
+ * @openapi
+ * /portal/tickets/{id}:
+ *   get:
+ *     tags:
+ *       - Client portal
+ *     summary: One of the company's requests with its conversation
+ *     description: >
+ *       Requires `support.create.own`. TicketDetail; staff authors are
+ *       { id, name } only. 404 for other companies' requests.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200:
+ *         description: TicketDetail
+ *       404:
+ *         description: Not found (or not the caller's)
+ */
+router.get("/tickets/:id", requirePermission("support.create.own"), portalController.getTicket);
+
+/**
+ * @openapi
+ * /portal/tickets/{id}/messages:
+ *   post:
+ *     tags:
+ *       - Client portal
+ *     summary: Reply to a request
+ *     description: >
+ *       Requires `support.create.own`. Sets the request back to open (also
+ *       when it was answered) and emails the support inbox. 422 "This
+ *       request is closed. Please open a new one." on a closed request.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [body]
+ *             properties:
+ *               body: { type: string, maxLength: 5000 }
+ *     responses:
+ *       201:
+ *         description: TicketDetail
+ *       404:
+ *         description: Not found (or not the caller's)
+ *       422:
+ *         description: Empty message, or the request is closed
+ */
+router.post("/tickets/:id/messages", requirePermission("support.create.own"), portalController.replyToTicket);
 
 export default router;
