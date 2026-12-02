@@ -9,9 +9,8 @@ import { ROLES } from "./roles";
  *   .assigned - only records assigned to the user (staff)
  *   .own      - only the user's own records (client portal)
  *
- * Some permissions (the client portal ones) have no endpoints yet. They
- * are defined now so roles can be configured once and the frontend can
- * rely on one list.
+ * The `.own` permissions are the client portal's: they only ever apply to
+ * the company of the CRM contact linked to the client user.
  */
 export const PERMISSIONS = [
   // Dashboards
@@ -95,7 +94,7 @@ export const PERMISSIONS = [
   { name: "orders.fulfil", group: "ERP", description: "Fulfil confirmed orders (marks items sold)" },
   { name: "invoices.view", group: "ERP", description: "View all invoices" },
   { name: "invoices.view.limited", group: "ERP", description: "View invoices without financial editing" },
-  { name: "invoices.view.own", group: "ERP", description: "View and download own invoices" },
+  { name: "invoices.view.own", group: "ERP", description: "View own invoices" },
   { name: "invoices.manage", group: "ERP", description: "Create, edit, issue, send and cancel invoices" },
   { name: "invoices.mark_paid", group: "ERP", description: "Record payments and mark invoices as paid" },
   { name: "invoices.delete", group: "ERP", description: "Delete draft invoices" },
@@ -105,6 +104,13 @@ export const PERMISSIONS = [
 
   // Client portal
   { name: "support.create.own", group: "Client portal", description: "Submit inquiries and support messages" },
+  { name: "invoices.download.own", group: "Client portal", description: "Download own invoices as PDF" },
+  { name: "orders.view.own", group: "Client portal", description: "View own order history" },
+  { name: "profile.update.own", group: "Client portal", description: "Update own profile and contact details" },
+
+  // Support inbox
+  { name: "support.view", group: "Support", description: "View the support inbox" },
+  { name: "support.reply", group: "Support", description: "Reply to and close support requests" },
 ] as const;
 
 export type PermissionName = (typeof PERMISSIONS)[number]["name"];
@@ -168,6 +174,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     "orders.view",
     "orders.fulfil",
     "invoices.view.limited",
+    "support.view",
+    "support.reply",
   ],
 
   // No CRM access: crm.contacts.view.own stays in the catalogue for the
@@ -177,5 +185,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly PermissionName[]>
     "invoices.view.own",
     "accounts.view.own",
     "support.create.own",
+    "invoices.download.own",
+    "orders.view.own",
+    "profile.update.own",
   ],
 };

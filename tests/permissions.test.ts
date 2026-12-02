@@ -9,6 +9,7 @@ import { prisma } from "../src/config/prisma";
 import {
   DEFAULT_ROLE_PERMISSIONS,
   PERMISSION_NAMES,
+  PERMISSIONS,
   SUPER_ADMIN_ONLY_PERMISSIONS,
 } from "../src/constants/permissions";
 import { requireAnyPermission, requireAuth, requirePermission } from "../src/middleware/auth";
@@ -120,7 +121,27 @@ describe("default role permissions", () => {
     expect(DEFAULT_ROLE_PERMISSIONS.admin).toEqual(
       expect.arrayContaining(["shipments.view", "shipments.create", "shipments.manage", "shipments.update_status", "shipment_reports.view"])
     );
-    expect(DEFAULT_ROLE_PERMISSIONS.client).toEqual(["shipments.view.own", "invoices.view.own", "accounts.view.own", "support.create.own"]);
+    expect(DEFAULT_ROLE_PERMISSIONS.client).toEqual(expect.arrayContaining(["shipments.view.own", "invoices.view.own", "accounts.view.own", "support.create.own"]));
+  });
+
+  it("gives clients the portal permissions and staff and admins the support inbox", () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.client).toEqual([
+      "shipments.view.own",
+      "invoices.view.own",
+      "accounts.view.own",
+      "support.create.own",
+      "invoices.download.own",
+      "orders.view.own",
+      "profile.update.own",
+    ]);
+    for (const role of ["admin", "staff"] as const) {
+      expect(DEFAULT_ROLE_PERMISSIONS[role]).toEqual(expect.arrayContaining(["support.view", "support.reply"]));
+      expect(DEFAULT_ROLE_PERMISSIONS[role].filter((name) => name.endsWith(".own"))).toEqual([]);
+    }
+    expect(DEFAULT_ROLE_PERMISSIONS.client).not.toContain("support.view");
+    const groups = new Map(PERMISSIONS.map((p) => [p.name, p.group]));
+    expect(groups.get("orders.view.own")).toBe("Client portal");
+    expect(groups.get("support.reply")).toBe("Support");
   });
 });
 
