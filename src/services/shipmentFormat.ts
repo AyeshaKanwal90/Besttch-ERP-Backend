@@ -1,5 +1,5 @@
 import { Prisma, ShipmentStatus } from "@prisma/client";
-import { prisma } from "../config/prisma";
+import { ownCompanyId } from "./portalAccess";
 import { todayDate } from "../utils/dates";
 import { can, CrmActor } from "./crmAccess";
 import { userRefSelect } from "./crmFormat";
@@ -32,14 +32,8 @@ export function viewMode(actor: CrmActor): ViewMode {
   return null;
 }
 
-/** The company a client user belongs to, through their linked CRM contact. */
-export async function ownCompanyId(userId: number): Promise<number | null> {
-  const contact = await prisma.contact.findFirst({
-    where: { userId, deletedAt: null },
-    select: { companyId: true },
-  });
-  return contact?.companyId ?? null;
-}
+// The company a client user belongs to (see portalAccess).
+export { ownCompanyId };
 
 export async function viewScope(actor: CrmActor, mode = viewMode(actor)): Promise<Prisma.ShipmentWhereInput> {
   if (mode === "all") return {};
