@@ -89,10 +89,18 @@ export async function countLowStockProducts() {
   return (await getLowStockProductIds()).length;
 }
 
-/** Active products with no units in stock, whether or not they have a reorder level. */
-export async function countOutOfStockProducts() {
+/**
+ * Active products with no units in stock, whether or not they have a
+ * reorder level. With warehouseId: none in stock at that warehouse.
+ */
+export async function countOutOfStockProducts(filters: LowStockFilters = {}) {
   return prisma.product.count({
-    where: { deletedAt: null, isActive: true, items: { none: { status: "in_stock" } } },
+    where: {
+      deletedAt: null,
+      isActive: true,
+      ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
+      items: { none: { status: "in_stock", ...(filters.warehouseId ? { warehouseId: filters.warehouseId } : {}) } },
+    },
   });
 }
 

@@ -19,6 +19,7 @@ import shipmentsRoutes from "./shipments.routes";
 import shipmentReportsRoutes from "./shipmentReports.routes";
 import portalRoutes from "./portal.routes";
 import supportRoutes from "./support.routes";
+import erpReportsRoutes from "./reports.routes";
 const router = Router();
 
 router.use("/auth", authRoutes);
@@ -33,6 +34,7 @@ router.use("/stock-movements", stockMovementsRoutes);
 router.use("/stock-adjustments", stockAdjustmentsRoutes);
 router.use("/inventory", inventoryRouter);
 router.use("/reports", reportsRouter);
+router.use("/reports", erpReportsRoutes);
 router.use("/crm", crmRoutes);
 router.use("/settings", settingsRoutes);
 router.use("/orders", ordersRoutes);
