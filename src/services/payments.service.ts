@@ -1,7 +1,8 @@
 import { PaymentMethod, Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
-import { formatUsd, roundMoney } from "../utils/money";
+import { formatMoney, roundMoney } from "../utils/money";
+import { audit } from "./audit.service";
 import { getInvoice, writeHistory } from "./invoices.service";
 
 /**
@@ -24,7 +25,7 @@ const PAYABLE = ["sent", "overdue"] as const;
 async function payableInvoice(id: number) {
   const invoice = await prisma.invoice.findUnique({
     where: { id },
-    select: { id: true, status: true, total: true, amountPaid: true },
+    select: { id: true, number: true, currency: true, status: true, total: true, amountPaid: true },
   });
   if (!invoice) throw ApiError.notFound("Invoice not found");
   if (!(PAYABLE as readonly string[]).includes(invoice.status)) {
@@ -67,6 +68,13 @@ async function applyPayment(
     if (fullyPaid) {
       await writeHistory(tx, invoice.id, { from: invoice.status, to: "paid", userId, note: "Paid in full" });
     }
+    await audit(tx, userId, {
+      action: "invoice.payment_recorded",
+      entityType: "invoice",
+      entityId: invoice.id,
+      summary: `Recorded a payment of ${formatMoney(amount, invoice.currency)} on invoice ${invoice.number}${fullyPaid ? " (paid in full)" : ""}`,
+      meta: { number: invoice.number, amount: amount.toNumber(), method: input.method, reference: input.reference ?? null },
+    });
     return getInvoice(invoice.id, tx);
   });
 }
@@ -76,7 +84,7 @@ export async function recordPayment(id: number, input: PaymentInput, userId: num
   const amount = roundMoney(input.amount);
   if (amount.gt(invoice.balance)) {
     throw ApiError.unprocessable("Validation failed", {
-      amount: [`Amount is more than the balance due (${formatUsd(invoice.balance)})`],
+      amount: [`Amount is more than the balance due (${formatMoney(invoice.balance, invoice.currency)})`],
     });
   }
   return applyPayment(invoice, amount, input, userId);
@@ -97,7 +105,7 @@ export async function markPaid(
  * nothing has been paid. Paid and cancelled invoices are final.
  */
 export async function cancelInvoice(id: number, reason: string | null | undefined, userId: number) {
-  const invoice = await prisma.invoice.findUnique({ where: { id }, select: { status: true, amountPaid: true } });
+  const invoice = await prisma.invoice.findUnique({ where: { id }, select: { number: true, status: true, amountPaid: true } });
   if (!invoice) throw ApiError.notFound("Invoice not found");
   if (invoice.status === "paid") throw ApiError.unprocessable("Paid invoices can't be cancelled");
   if (invoice.status === "cancelled") throw ApiError.unprocessable("This invoice is already cancelled");
@@ -114,6 +122,13 @@ export async function cancelInvoice(id: number, reason: string | null | undefine
       throw ApiError.conflict("The invoice changed while it was being cancelled. Refresh and try again.");
     }
     await writeHistory(tx, id, { from: invoice.status, to: "cancelled", userId, note: reason ?? null });
+    await audit(tx, userId, {
+      action: "invoice.cancelled",
+      entityType: "invoice",
+      entityId: id,
+      summary: `Cancelled invoice ${invoice.number ?? `Draft #${id}`}`,
+      meta: { number: invoice.number, from: invoice.status, to: "cancelled", reason: reason ?? null },
+    });
     return getInvoice(id, tx);
   });
 }

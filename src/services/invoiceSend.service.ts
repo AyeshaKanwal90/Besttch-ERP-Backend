@@ -1,11 +1,13 @@
 import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
 import { formatDateOnly } from "../utils/dates";
-import { formatUsd } from "../utils/money";
+import { formatMoney } from "../utils/money";
+import { audit } from "./audit.service";
 import { getInvoice, issueInTx, writeHistory } from "./invoices.service";
 import { invoiceFileName, renderInvoicePdf } from "./invoicePdf.service";
 import { sendMail } from "./mail.service";
 import { getBusinessSettings } from "./settings.service";
+import { loadLogoForPdf } from "./settingsLogo.service";
 
 /**
  * Emails the invoice PDF. A draft is issued first (number assigned);
@@ -30,11 +32,11 @@ export async function sendInvoice(id: number, input: { to?: string; message?: st
 
   const resend = invoice.status !== "draft";
   if (!resend) {
-    await prisma.$transaction((tx) => issueInTx(tx, id, userId, `Sent to ${to}`));
+    await prisma.$transaction((tx) => issueInTx(tx, id, userId, `Sent to ${to}`, "invoice.sent"));
   }
 
   const [detail, settings] = await Promise.all([getInvoice(id), getBusinessSettings()]);
-  const pdf = await renderInvoicePdf(detail, settings);
+  const pdf = await renderInvoicePdf(detail, settings, await loadLogoForPdf(settings.logoUrl));
   const number = detail.number!;
 
   const intro = input.message?.trim() || `Please find attached invoice ${number}.`;
@@ -47,8 +49,8 @@ export async function sendInvoice(id: number, input: { to?: string; message?: st
       intro,
       "",
       `Invoice: ${number}`,
-      `Total: ${formatUsd(detail.total)}`,
-      `Amount due: ${formatUsd(detail.amountDue)}`,
+      `Total: ${formatMoney(detail.total, detail.currency)}`,
+      `Amount due: ${formatMoney(detail.amountDue, detail.currency)}`,
       `Due date: ${formatDateOnly(detail.dueDate)}`,
       "",
       settings.companyName,
@@ -57,9 +59,16 @@ export async function sendInvoice(id: number, input: { to?: string; message?: st
   });
 
   if (resend) {
-    await prisma.$transaction((tx) =>
-      writeHistory(tx, id, { from: invoice.status, to: invoice.status, userId, note: `Re-sent to ${to}` })
-    );
+    await prisma.$transaction(async (tx) => {
+      await writeHistory(tx, id, { from: invoice.status, to: invoice.status, userId, note: `Re-sent to ${to}` });
+      await audit(tx, userId, {
+        action: "invoice.sent",
+        entityType: "invoice",
+        entityId: id,
+        summary: `Re-sent invoice ${number} to ${to}`,
+        meta: { number, from: invoice.status, to: invoice.status, recipient: to },
+      });
+    });
   }
   return getInvoice(id);
 }

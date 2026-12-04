@@ -1,8 +1,9 @@
 import PDFDocument from "pdfkit";
 import { formatDateOnly } from "../utils/dates";
-import { formatUsd } from "../utils/money";
+import { formatMoney } from "../utils/money";
 import { getInvoice } from "./invoices.service";
 import { BusinessSettings, getBusinessSettings } from "./settings.service";
+import { loadLogoForPdf } from "./settingsLogo.service";
 
 type InvoiceDetail = Awaited<ReturnType<typeof getInvoice>>;
 
@@ -18,8 +19,24 @@ const STATUS_LABEL: Record<string, string> = {
  * Our business name, address, email and phone, from the business
  * settings. Shared by the invoice and the report PDFs.
  */
-export function drawBusinessHeader(doc: PDFKit.PDFDocument, settings: BusinessSettings, x: number, y: number, width: number) {
-  doc.fillColor("#111827").font("Helvetica-Bold").fontSize(16).text(settings.companyName, x, y, { width });
+export function drawBusinessHeader(
+  doc: PDFKit.PDFDocument,
+  settings: BusinessSettings,
+  x: number,
+  y: number,
+  width: number,
+  logo: Buffer | null = null
+) {
+  let top = y;
+  if (logo) {
+    try {
+      doc.image(logo, x, top, { fit: [160, 56] });
+      top += 64;
+    } catch (err) {
+      console.error("The company logo could not be drawn on the PDF:", err);
+    }
+  }
+  doc.fillColor("#111827").font("Helvetica-Bold").fontSize(16).text(settings.companyName, x, top, { width });
   doc.font("Helvetica").fontSize(9).fillColor("#4b5563");
   for (const line of [settings.companyAddress, settings.companyEmail, settings.companyPhone]) {
     if (line) doc.text(line, { width });
@@ -31,8 +48,12 @@ export function invoiceFileName(invoice: { id: number; number: string | null }) 
   return `${invoice.number ?? `draft-${invoice.id}`}.pdf`;
 }
 
-/** The invoice as a one-or-more page A4 PDF. Drafts carry a DRAFT watermark. */
-export function renderInvoicePdf(invoice: InvoiceDetail, settings: BusinessSettings): Promise<Buffer> {
+/**
+ * The invoice as a one-or-more page A4 PDF. Drafts carry a DRAFT watermark.
+ * Amounts are in the invoice's own currency; `logo` (PNG/JPEG) goes above
+ * the company name.
+ */
+export function renderInvoicePdf(invoice: InvoiceDetail, settings: BusinessSettings, logo: Buffer | null = null): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: invoice.number ?? `Draft #${invoice.id}` } });
     const chunks: Buffer[] = [];
@@ -56,8 +77,10 @@ export function renderInvoicePdf(invoice: InvoiceDetail, settings: BusinessSetti
     watermark();
     doc.on("pageAdded", watermark);
 
-    // Header: our business on the left, the invoice on the right.
-    drawBusinessHeader(doc, settings, left, 50, width / 2);
+    const money = (value: Parameters<typeof formatMoney>[0]) => formatMoney(value, invoice.currency);
+
+    // Header: our business (logo, name, contact lines) on the left, the invoice on the right.
+    drawBusinessHeader(doc, settings, left, 50, width / 2, logo);
 
     doc.font("Helvetica-Bold").fontSize(20).fillColor("#111827").text("INVOICE", left + width / 2, 50, { width: width / 2, align: "right" });
     doc.font("Helvetica").fontSize(10);
@@ -102,7 +125,7 @@ export function renderInvoicePdf(invoice: InvoiceDetail, settings: BusinessSetti
     doc.moveTo(left, doc.y - 2).lineTo(right, doc.y - 2).strokeColor("#d1d5db").stroke();
     for (const line of invoice.lines) {
       if (doc.y > doc.page.height - 150) doc.addPage();
-      row([line.description, String(line.quantity), formatUsd(line.unitPrice), formatUsd(line.lineTotal)]);
+      row([line.description, String(line.quantity), money(line.unitPrice), money(line.lineTotal)]);
     }
     if (!invoice.lines.length) row(["No lines yet", "", "", ""]);
     doc.moveTo(left, doc.y).lineTo(right, doc.y).strokeColor("#d1d5db").stroke();
@@ -111,11 +134,11 @@ export function renderInvoicePdf(invoice: InvoiceDetail, settings: BusinessSetti
     if (doc.y > doc.page.height - 160) doc.addPage();
     doc.y += 8;
     const totals: [string, string, boolean][] = [
-      ["Subtotal", formatUsd(invoice.subtotal), false],
-      [`Tax (${invoice.taxRate}%)`, formatUsd(invoice.tax), false],
-      ["Total", formatUsd(invoice.total), true],
-      ["Paid", formatUsd(invoice.amountPaid), false],
-      [`Amount due (${invoice.currency})`, formatUsd(invoice.amountDue), true],
+      ["Subtotal", money(invoice.subtotal), false],
+      [`Tax (${invoice.taxRate}%)`, money(invoice.tax), false],
+      ["Total", money(invoice.total), true],
+      ["Paid", money(invoice.amountPaid), false],
+      [`Amount due (${invoice.currency})`, money(invoice.amountDue), true],
     ];
     for (const [label, value, bold] of totals) {
       const top = doc.y;
@@ -137,5 +160,6 @@ export function renderInvoicePdf(invoice: InvoiceDetail, settings: BusinessSetti
 /** Loads the invoice and the business header, and renders the PDF. */
 export async function buildInvoicePdf(id: number) {
   const [invoice, settings] = await Promise.all([getInvoice(id), getBusinessSettings()]);
-  return { invoice, fileName: invoiceFileName(invoice), pdf: await renderInvoicePdf(invoice, settings) };
+  const logo = await loadLogoForPdf(settings.logoUrl);
+  return { invoice, fileName: invoiceFileName(invoice), pdf: await renderInvoicePdf(invoice, settings, logo) };
 }

@@ -3,6 +3,7 @@ import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
 import { addDays, todayDate } from "../utils/dates";
 import { lineTotal, roundMoney, sumMoney, taxAmount } from "../utils/money";
+import { audit } from "./audit.service";
 import { pageMeta } from "./crmAccess";
 import { formatInvoice, formatInvoiceDetail, invoiceDetailSelect, invoiceSelect, statusFilter } from "./erpFormat";
 import { nextNumber } from "./numbering.service";
@@ -206,7 +207,7 @@ export async function createInvoice(input: CreateInvoiceInput, userId: number) {
         companyId: input.companyId,
         contactId: input.contactId ?? null,
         orderId: input.orderId ?? null,
-        currency: "USD",
+        currency: settings.currency,
         issueDate,
         dueDate,
         ...totals(subtotal, input.taxRate ?? settings.taxRate),
@@ -273,10 +274,17 @@ export async function updateInvoice(id: number, input: UpdateInvoiceInput) {
 
 /**
  * Draft -> sent inside `tx`: claims the draft, checks it has something to
- * bill, then takes the next number for the issue date's year. Any error
- * rolls the whole transaction back, number included.
+ * bill, then takes the next number for the issue date's year with the
+ * current invoice prefix. Any error rolls the whole transaction back,
+ * number and audit entry included.
  */
-export async function issueInTx(tx: Tx, id: number, userId: number, note?: string | null) {
+export async function issueInTx(
+  tx: Tx,
+  id: number,
+  userId: number,
+  note?: string | null,
+  action: "invoice.issued" | "invoice.sent" = "invoice.issued"
+) {
   const claimed = await tx.invoice.updateMany({
     where: { id, status: "draft" },
     data: { status: "sent", sentAt: new Date() },
@@ -295,9 +303,17 @@ export async function issueInTx(tx: Tx, id: number, userId: number, note?: strin
     throw ApiError.unprocessable("Add at least one line with an amount before issuing the invoice");
   }
 
-  const number = await nextNumber(tx, "INV", invoice.issueDate.getUTCFullYear());
+  const { invoicePrefix } = await getBusinessSettings(tx);
+  const number = await nextNumber(tx, invoicePrefix, invoice.issueDate.getUTCFullYear());
   await tx.invoice.update({ where: { id }, data: { number } });
   await writeHistory(tx, id, { from: "draft", to: "sent", userId, note: note ?? null });
+  await audit(tx, userId, {
+    action,
+    entityType: "invoice",
+    entityId: id,
+    summary: `${action === "invoice.sent" ? "Issued and sent" : "Issued"} invoice ${number}`,
+    meta: { number, from: "draft", to: "sent" },
+  });
   return number;
 }
 
@@ -312,7 +328,16 @@ export async function issueInvoice(id: number, userId: number) {
 /** Drafts only, so issued numbers are never lost. */
 export async function deleteInvoice(id: number) {
   const deleted = await prisma.invoice.deleteMany({ where: { id, status: "draft" } });
-  if (deleted.count === 1) return;
+  if (deleted.count === 1) {
+    await audit(prisma, undefined, {
+      action: "invoice.deleted",
+      entityType: "invoice",
+      entityId: id,
+      summary: `Deleted draft invoice #${id}`,
+      meta: { number: null, from: "draft", to: null },
+    });
+    return;
+  }
 
   const invoice = await prisma.invoice.findUnique({ where: { id }, select: { number: true } });
   if (!invoice) throw ApiError.notFound("Invoice not found");
@@ -358,7 +383,7 @@ export async function createInvoiceFromOrder(orderId: number, userId: number) {
         companyId: order.companyId,
         contactId: order.contactId,
         orderId,
-        currency: "USD",
+        currency: settings.currency,
         issueDate,
         dueDate: addDays(issueDate, settings.paymentTermsDays),
         ...totals(sumMoney(lines.map((line) => line.lineTotal)), settings.taxRate),

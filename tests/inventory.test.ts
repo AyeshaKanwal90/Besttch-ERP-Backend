@@ -29,6 +29,10 @@ jest.mock("../src/config/prisma", () => {
     user: {
       findUnique: jest.fn(),
     },
+    // No business settings stored: the defaults apply (low-stock default 5).
+    setting: {
+      findUnique: jest.fn().mockResolvedValue(null),
+    },
     warehouse: {
       findFirst: jest.fn(),
       findUnique: jest.fn(),

@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
+import { getBusinessSettings } from "./settings.service";
 import { ApiError } from "../utils/ApiError";
 import { todayDate } from "../utils/dates";
 import { money, sumMoney } from "../utils/money";
@@ -116,7 +117,8 @@ export async function getOverview(window: AccountsWindow = {}) {
   }
 
   return {
-    currency: "USD" as const,
+    // Totals span invoices in any currency; shown in the current business currency.
+    currency: (await getBusinessSettings()).currency,
     totals: {
       invoiced: totals.invoiced,
       paid: money(sumMoney(payments.map((p) => p.amount))),

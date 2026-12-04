@@ -43,8 +43,8 @@ export function formatUsd(value: MoneyInput): string {
 }
 
 /** "€1,234.50", "PKR 1,234.50": the amount in the given currency (unknown codes are written with the code). */
-export function formatMoney(value: MoneyInput, currency: string): string {
-  if (currency === "USD") return formatUsd(value);
+export function formatMoney(value: MoneyInput, currency: string | null | undefined): string {
+  if (!currency || currency === "USD") return formatUsd(value);
   const prefix = isCurrencyCode(currency) ? CURRENCY_TEXT_PREFIX[currency] : `${currency} `;
   const usd = formatUsd(value);
   const negative = usd.startsWith("-");

@@ -1,4 +1,5 @@
 import { prisma } from "../config/prisma";
+import { getBusinessSettings } from "./settings.service";
 import { getRolePermissions } from "./permissions.service";
 import { getPortalBalance, recentPortalInvoices } from "./portalInvoices.service";
 import { activePortalShipments, recentPortalOrders } from "./portalOrders.service";
@@ -21,5 +22,5 @@ export async function getPortalDashboard(companyId: number, roleName: string) {
     when("support.create.own", () => openPortalTickets(companyId)),
   ]);
 
-  return { company, currency: "USD" as const, balance, recentInvoices, activeShipments, recentOrders, openRequests };
+  return { company, currency: (await getBusinessSettings()).currency, balance, recentInvoices, activeShipments, recentOrders, openRequests };
 }
