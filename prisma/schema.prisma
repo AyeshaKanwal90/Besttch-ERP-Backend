@@ -226,6 +226,7 @@ model User {
   supportMessages SupportMessage[] @relation("SupportMessageAuthor")
 
   loginEvents LoginEvent[] @relation("UserLoginEvents")
+  auditLogs AuditLog[] @relation("AuditLogActor")
 
   @@index([roleId])
   @@index([status])
@@ -993,4 +994,28 @@ model LoginEvent {
   @@index([success, at])
   @@index([userId])
   @@map("login_events")
+}
+
+// Append-only record of sensitive changes (who did what, when). Rows are
+// never updated or deleted by the app; actorId is null for system jobs and
+// set to null if the user is later deleted (actorEmail keeps the snapshot).
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  at         DateTime @default(now())
+  actorId    Int?     @map("actor_id")
+  actorEmail String   @map("actor_email") @db.VarChar(191)
+  action     String   @db.VarChar(60)
+  entityType String   @map("entity_type") @db.VarChar(40)
+  entityId   String?  @map("entity_id") @db.VarChar(64)
+  summary    String   @db.VarChar(500)
+  meta       Json?
+  ip         String?  @db.VarChar(64)
+
+  actor User? @relation("AuditLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([at])
+  @@index([actorId])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
 }
