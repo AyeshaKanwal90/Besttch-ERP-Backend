@@ -30,6 +30,12 @@ const MODELS = [
   "supportTicket",
   "supportMessage",
   "role",
+  "lead",
+  "deal",
+  "category",
+  "activity",
+  "stockAdjustment",
+  "loginEvent",
 ];
 const METHODS = [
   "findMany",

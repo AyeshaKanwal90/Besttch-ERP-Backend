@@ -22,7 +22,9 @@ const HEADER_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: 
 
 /** Excel sheet names: at most 31 characters, none of []:*?/\ and unique. */
 function sheetName(name: string, used: Set<string>) {
-  const base = name.replace(/[[\]:*?/\\]/g, " ").trim().slice(0, 31) || "Sheet";
+  let base = name.replace(/[[\]:*?/\\]/g, " ").trim().slice(0, 31) || "Sheet";
+  // Excel reserves "History".
+  if (base.toLowerCase() === "history") base = "History rows";
   let candidate = base;
   for (let n = 2; used.has(candidate.toLowerCase()); n += 1) candidate = `${base.slice(0, 28)} ${n}`;
   used.add(candidate.toLowerCase());
