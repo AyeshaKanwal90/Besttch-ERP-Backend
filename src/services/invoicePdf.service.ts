@@ -14,6 +14,18 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: "CANCELLED",
 };
 
+/**
+ * Our business name, address, email and phone, from the business
+ * settings. Shared by the invoice and the report PDFs.
+ */
+export function drawBusinessHeader(doc: PDFKit.PDFDocument, settings: BusinessSettings, x: number, y: number, width: number) {
+  doc.fillColor("#111827").font("Helvetica-Bold").fontSize(16).text(settings.companyName, x, y, { width });
+  doc.font("Helvetica").fontSize(9).fillColor("#4b5563");
+  for (const line of [settings.companyAddress, settings.companyEmail, settings.companyPhone]) {
+    if (line) doc.text(line, { width });
+  }
+}
+
 /** `<number>.pdf`, or `draft-<id>.pdf` before the invoice is issued. */
 export function invoiceFileName(invoice: { id: number; number: string | null }) {
   return `${invoice.number ?? `draft-${invoice.id}`}.pdf`;
@@ -45,11 +57,7 @@ export function renderInvoicePdf(invoice: InvoiceDetail, settings: BusinessSetti
     doc.on("pageAdded", watermark);
 
     // Header: our business on the left, the invoice on the right.
-    doc.fillColor("#111827").font("Helvetica-Bold").fontSize(16).text(settings.companyName, left, 50, { width: width / 2 });
-    doc.font("Helvetica").fontSize(9).fillColor("#4b5563");
-    for (const line of [settings.companyAddress, settings.companyEmail, settings.companyPhone]) {
-      if (line) doc.text(line, { width: width / 2 });
-    }
+    drawBusinessHeader(doc, settings, left, 50, width / 2);
 
     doc.font("Helvetica-Bold").fontSize(20).fillColor("#111827").text("INVOICE", left + width / 2, 50, { width: width / 2, align: "right" });
     doc.font("Helvetica").fontSize(10);
