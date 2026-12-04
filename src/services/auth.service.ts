@@ -7,18 +7,46 @@ import { AuthUser } from "../types/express";
 import { PERMISSION_NAMES } from "../constants/permissions";
 import { getRolePermissions } from "./permissions.service";
 
-export async function login(email: string, password: string) {
+export interface LoginContext {
+  ip?: string | null;
+  userAgent?: string | null;
+}
+
+/**
+ * Writes a LoginEvent for every attempt (never the password). userId is
+ * set when the email matched an account. A failure to log never blocks
+ * the login itself.
+ */
+async function recordLoginAttempt(email: string, userId: number | null, success: boolean, context: LoginContext) {
+  try {
+    await prisma.loginEvent.create({
+      data: {
+        email: email.slice(0, 191),
+        userId,
+        success,
+        ip: context.ip?.slice(0, 64) || null,
+        userAgent: context.userAgent?.slice(0, 500) || null,
+      },
+    });
+  } catch (error) {
+    console.error("Could not record the login attempt", error);
+  }
+}
+
+export async function login(email: string, password: string, context: LoginContext = {}) {
   const user = await prisma.user.findFirst({
     where: { email, deletedAt: null },
     include: { role: true },
   });
 
   if (!user || user.status !== "active") {
+    await recordLoginAttempt(email, user?.id ?? null, false, context);
     throw ApiError.unauthorized("Invalid email or password");
   }
 
   const passwordMatches = await bcrypt.compare(password, user.password);
   if (!passwordMatches) {
+    await recordLoginAttempt(email, user.id, false, context);
     throw ApiError.unauthorized("Invalid email or password");
   }
 
@@ -26,6 +54,7 @@ export async function login(email: string, password: string) {
     where: { id: user.id },
     data: { lastLoginAt: new Date() },
   });
+  await recordLoginAttempt(email, user.id, true, context);
 
   return { token: signSessionToken(user), user: await withPermissions(toSafeUser(user)) };
 }

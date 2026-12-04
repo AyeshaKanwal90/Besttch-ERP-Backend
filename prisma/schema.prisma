@@ -225,6 +225,8 @@ model User {
   closedTickets   SupportTicket[]  @relation("TicketClosedBy")
   supportMessages SupportMessage[] @relation("SupportMessageAuthor")
 
+  loginEvents LoginEvent[] @relation("UserLoginEvents")
+
   @@index([roleId])
   @@index([status])
   @@map("users")
@@ -972,4 +974,23 @@ model SupportMessage {
   @@index([ticketId, createdAt])
   @@index([authorId])
   @@map("support_messages")
+}
+
+// Every login attempt, successful or not, for the super admin dashboard.
+// userId is set when the email matched an account. Passwords are never stored.
+model LoginEvent {
+  id        Int      @id @default(autoincrement())
+  userId    Int?     @map("user_id")
+  email     String   @db.VarChar(191)
+  success   Boolean
+  ip        String?  @db.VarChar(64)
+  userAgent String?  @map("user_agent") @db.VarChar(500)
+  at        DateTime @default(now())
+
+  user User? @relation("UserLoginEvents", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([at])
+  @@index([success, at])
+  @@index([userId])
+  @@map("login_events")
 }

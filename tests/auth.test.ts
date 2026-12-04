@@ -11,6 +11,9 @@ jest.mock("../src/config/prisma", () => ({
     rolePermission: {
       findMany: jest.fn(),
     },
+    loginEvent: {
+      create: jest.fn(),
+    },
   },
 }));
 
@@ -19,10 +22,12 @@ import { createApp } from "../src/app";
 import { PERMISSION_NAMES } from "../src/constants/permissions";
 import { FAKE_CLIENT, FAKE_STAFF, makeAuthCookie, useValidSessions } from "./helpers/authToken";
 import { useDefaultPermissions } from "./helpers/permissions";
+import { resetRateLimits } from "../src/middleware/rateLimit";
 
 const app = createApp();
 const findFirst = prisma.user.findFirst as jest.Mock;
 const update = prisma.user.update as jest.Mock;
+const loginEvent = prisma.loginEvent.create as jest.Mock;
 
 const SEEDED_USER = {
   id: 1,
@@ -41,6 +46,7 @@ describe("POST /api/auth/login", () => {
   beforeEach(() => {
     findFirst.mockReset();
     update.mockReset();
+    loginEvent.mockReset();
   });
 
   it("logs in with valid credentials and sets a cookie", async () => {
@@ -96,6 +102,61 @@ describe("POST /api/auth/login", () => {
     });
 
     expect(res.status).toBe(401);
+  });
+});
+
+describe("login events", () => {
+  beforeEach(async () => {
+    await resetRateLimits();
+    findFirst.mockReset();
+    update.mockReset();
+    loginEvent.mockReset();
+  });
+
+  it("records a successful login with the ip and user agent, never the password", async () => {
+    findFirst.mockResolvedValue({ ...SEEDED_USER, password: await bcrypt.hash("Admin@123", 4) });
+    update.mockResolvedValue(SEEDED_USER);
+
+    const res = await request(app)
+      .post("/api/auth/login")
+      .set("User-Agent", "jest-agent")
+      .send({ email: "admin@besttech.com", password: "Admin@123" });
+
+    expect(res.status).toBe(200);
+    expect(loginEvent).toHaveBeenCalledTimes(1);
+    const data = loginEvent.mock.calls[0][0].data;
+    expect(data).toMatchObject({ email: "admin@besttech.com", userId: 1, success: true, userAgent: "jest-agent" });
+    expect(typeof data.ip).toBe("string");
+    expect(JSON.stringify(data)).not.toContain("Admin@123");
+  });
+
+  it("records a wrong password against the account", async () => {
+    findFirst.mockResolvedValue({ ...SEEDED_USER, password: await bcrypt.hash("Admin@123", 4) });
+
+    await request(app).post("/api/auth/login").send({ email: "admin@besttech.com", password: "nope-nope" });
+
+    expect(loginEvent.mock.calls[0][0].data).toMatchObject({ email: "admin@besttech.com", userId: 1, success: false });
+    expect(JSON.stringify(loginEvent.mock.calls[0][0].data)).not.toContain("nope-nope");
+  });
+
+  it("records an unknown email without a user", async () => {
+    findFirst.mockResolvedValue(null);
+
+    await request(app).post("/api/auth/login").send({ email: "ghost@besttech.com", password: "whatever123" });
+
+    expect(loginEvent.mock.calls[0][0].data).toMatchObject({ email: "ghost@besttech.com", userId: null, success: false });
+  });
+
+  it("still logs in when the event can't be written", async () => {
+    findFirst.mockResolvedValue({ ...SEEDED_USER, password: await bcrypt.hash("Admin@123", 4) });
+    update.mockResolvedValue(SEEDED_USER);
+    loginEvent.mockRejectedValue(new Error("db down"));
+    const spy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const res = await request(app).post("/api/auth/login").send({ email: "admin@besttech.com", password: "Admin@123" });
+
+    expect(res.status).toBe(200);
+    spy.mockRestore();
   });
 });
 

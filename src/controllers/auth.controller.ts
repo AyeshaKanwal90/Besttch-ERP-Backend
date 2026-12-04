@@ -27,7 +27,7 @@ const cookieOptions = {
 
 export const login = asyncHandler(async (req: Request, res: Response) => {
   const { email, password } = parseOrThrow(loginSchema, req.body);
-  const { token, user } = await authService.login(email, password);
+  const { token, user } = await authService.login(email, password, { ip: req.ip, userAgent: req.get("user-agent") });
 
   res.cookie(env.cookieName, token, cookieOptions);
   success(res, user, "Logged in successfully");
