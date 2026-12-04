@@ -53,13 +53,20 @@ describe("GET /api/invoices/:id/pdf", () => {
 });
 
 describe("GET /api/invoices/export", () => {
+  it("needs exports.financial, which staff don't have", async () => {
+    const res = await request(app).get("/api/invoices/export").set(as(FAKE_STAFF));
+
+    expect(res.status).toBe(403);
+    expect(db.invoice.findMany).not.toHaveBeenCalled();
+  });
+
   it("exports the filtered invoices as a dated CSV attachment", async () => {
     db.invoice.findMany.mockResolvedValue([
       invoiceRow({ status: "sent", number: "INV-2026-0001", company: { id: 1, name: "Northwind, Inc" } }),
       invoiceRow({ id: 2, company: { id: 2, name: "=HYPERLINK()" } }),
     ]);
 
-    const res = await request(app).get("/api/invoices/export?status=sent&sort=issueDate&direction=asc").set(as(FAKE_STAFF));
+    const res = await request(app).get("/api/invoices/export?status=sent&sort=issueDate&direction=asc").set(as(FAKE_ADMIN));
 
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toMatch(/^text\/csv/);

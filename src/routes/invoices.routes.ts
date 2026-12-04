@@ -84,7 +84,9 @@ router.post("/", requireAuth, canManage, invoicesController.create);
  *       - Invoices
  *     summary: Export invoices as CSV
  *     description: >
- *       Same filters and permission as the list. A `text/csv` attachment
+ *       Same filters as the list. Needs `invoices.view` or
+ *       `invoices.view.limited` plus `exports.financial` (staff don't have
+ *       it by default). A `text/csv` attachment
  *       named invoices-YYYY-MM-DD.csv with number, company, status, issue
  *       date, due date, subtotal, tax, total, paid and due.
  *     parameters:
@@ -102,7 +104,7 @@ router.post("/", requireAuth, canManage, invoicesController.create);
  *         content:
  *           text/csv: {}
  */
-router.get("/export", requireAuth, canView, invoicesController.exportCsv);
+router.get("/export", requireAuth, canView, requirePermission("exports.financial"), invoicesController.exportCsv);
 
 /**
  * @openapi

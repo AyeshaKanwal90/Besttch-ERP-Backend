@@ -102,6 +102,9 @@ export const PERMISSIONS = [
   { name: "accounts.view.own", group: "ERP", description: "View own account" },
   { name: "erp_reports.view", group: "ERP", description: "View and export ERP reports" },
 
+  // Reports
+  { name: "exports.financial", group: "Reports", description: "Export financial data (revenue, orders, invoices, stock value)" },
+
   // Client portal
   { name: "support.create.own", group: "Client portal", description: "Submit inquiries and support messages" },
   { name: "invoices.download.own", group: "Client portal", description: "Download own invoices as PDF" },

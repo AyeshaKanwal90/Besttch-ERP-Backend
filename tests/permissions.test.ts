@@ -143,6 +143,15 @@ describe("default role permissions", () => {
     expect(groups.get("orders.view.own")).toBe("Client portal");
     expect(groups.get("support.reply")).toBe("Support");
   });
+
+  it("lets super admins and admins export financial data, but not staff or clients", () => {
+    expect(PERMISSIONS.find((p) => p.name === "exports.financial")?.group).toBe("Reports");
+    expect(SUPER_ADMIN_ONLY_PERMISSIONS).not.toContain("exports.financial");
+    expect(DEFAULT_ROLE_PERMISSIONS.super_admin).toContain("exports.financial");
+    expect(DEFAULT_ROLE_PERMISSIONS.admin).toContain("exports.financial");
+    expect(DEFAULT_ROLE_PERMISSIONS.staff).not.toContain("exports.financial");
+    expect(DEFAULT_ROLE_PERMISSIONS.client).not.toContain("exports.financial");
+  });
 });
 
 describe("getRolePermissions", () => {
