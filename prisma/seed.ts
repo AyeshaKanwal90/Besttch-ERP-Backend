@@ -156,6 +156,8 @@ async function main() {
     await seedPortalDemo(prisma);
   }
 
+  await seedLoginEvents();
+
   console.log("\nSeed complete.\n");
   console.log("========================================");
   console.log(" Seeded admin login");
@@ -172,6 +174,31 @@ function slugify(name: string) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS);
+
+/**
+ * A few past login attempts (successful and failed) so the super admin
+ * dashboard has something to show. Only runs when there are none yet.
+ */
+async function seedLoginEvents() {
+  if ((await prisma.loginEvent.count()) > 0) return;
+  console.log("Seeding demo login events...");
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+  const browser = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0";
+  const attempts: [string, boolean, number, string][] = [
+    ["admin@besttech.com", true, 30, "10.0.0.5"],
+    ["diego.fernandez@besttech.com", false, 20.1, "10.0.0.21"],
+    ["diego.fernandez@besttech.com", true, 20, "10.0.0.21"],
+    ["noah.williams@clientmail.com", true, 6, "203.0.113.40"],
+    ["unknown.person@example.com", false, 3, "198.51.100.7"],
+    ["admin@besttech.com", false, 1.5, "198.51.100.7"],
+    ["admin@besttech.com", true, 1, "10.0.0.5"],
+  ];
+  for (const [email, success, hours, ip] of attempts) {
+    await prisma.loginEvent.create({
+      data: { email, success, ip, userAgent: browser, at: hoursAgo(hours), userId: await userIdByEmail(email) },
+    });
+  }
+}
 
 async function userIdByEmail(email: string) {
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
