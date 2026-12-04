@@ -9,6 +9,7 @@ import { swaggerSpec } from "./config/swagger";
 import apiRoutes from "./routes";
 
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
+import { requestContext } from "./utils/requestContext";
 
 export function createApp() {
   const app = express();
@@ -81,6 +82,12 @@ export function createApp() {
    * Cookie parser
    */
   app.use(cookieParser());
+
+  /*
+   * Request context, read by the audit log. Mounted after the body
+   * parsers on purpose (see utils/requestContext).
+   */
+  app.use(requestContext);
 
   /*
    * Health check

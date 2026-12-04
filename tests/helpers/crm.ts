@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
  *
  *   jest.mock("../src/config/prisma", () => require("./helpers/crm").crmPrismaMock());
  */
-const MODELS = ["company", "contact", "lead", "deal", "task", "activity", "user", "rolePermission"];
+const MODELS = ["company", "contact", "lead", "deal", "task", "activity", "user", "rolePermission", "auditLog"];
 const METHODS = [
   "findMany",
   "findFirst",

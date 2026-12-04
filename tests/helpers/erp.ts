@@ -36,6 +36,7 @@ const MODELS = [
   "activity",
   "stockAdjustment",
   "loginEvent",
+  "auditLog",
 ];
 const METHODS = [
   "findMany",

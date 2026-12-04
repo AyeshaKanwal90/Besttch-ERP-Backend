@@ -21,6 +21,7 @@ import portalRoutes from "./portal.routes";
 import supportRoutes from "./support.routes";
 import erpReportsRoutes from "./reports.routes";
 import exportsRoutes from "./exports.routes";
+import auditRoutes from "./audit.routes";
 const router = Router();
 
 router.use("/auth", authRoutes);
@@ -47,4 +48,5 @@ router.use("/shipments", shipmentsRoutes);
 router.use("/portal", portalRoutes);
 router.use("/support", supportRoutes);
 router.use("/exports", exportsRoutes);
+router.use("/audit-logs", auditRoutes);
 export default router;

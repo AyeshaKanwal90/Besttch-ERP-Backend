@@ -106,6 +106,10 @@ const swaggerOptions: swaggerJsdoc.Options = {
         description: "The internal support inbox: client requests, replies and closing",
       },
       {
+        name: "Audit log",
+        description: "Append-only record of sensitive changes (super admin only)",
+      },
+      {
         name: "Health",
         description: "Server health",
       },

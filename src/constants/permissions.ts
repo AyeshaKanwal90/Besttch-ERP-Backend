@@ -28,6 +28,7 @@ export const PERMISSIONS = [
   { name: "roles.manage", group: "Users", description: "Change role permissions" },
   { name: "settings.business", group: "Settings", description: "Manage business settings" },
   { name: "settings.system", group: "Settings", description: "Manage global system settings" },
+  { name: "audit.view", group: "Settings", description: "View and export the audit log" },
 
   // CRM
   { name: "crm.contacts.view", group: "CRM", description: "View all contacts and companies" },
@@ -131,6 +132,7 @@ export const SUPER_ADMIN_ONLY_PERMISSIONS: readonly PermissionName[] = [
   "roles.manage",
   "settings.system",
   "invoices.delete",
+  "audit.view",
 ];
 
 const SCOPED = /\.(assigned|own|team|limited)$/;
