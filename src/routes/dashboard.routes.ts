@@ -48,4 +48,29 @@ router.get(
   dashboardController.stats
 );
 
+/**
+ * @openapi
+ * /dashboard/system:
+ *   get:
+ *     tags:
+ *       - Dashboard
+ *     summary: Super admin system dashboard
+ *     description: >
+ *       Requires `dashboard.system` (super admin only). usersByRole
+ *       { role, total, active, inactive } (archived users left out);
+ *       recentLogins (latest 15 attempts, successful or not) { user
+ *       { id, name, email, role } | null, email, success, ip, at };
+ *       failedLoginsLast24h; activity (latest 30) { type, at, user, summary,
+ *       link } merged from invoice status changes, payments, orders created
+ *       and confirmed, approved stock adjustments, shipment events, support
+ *       messages, CRM activities and new users; counts { users, companies,
+ *       products, orders, invoices, shipments, openTickets (not closed) }.
+ *     responses:
+ *       200:
+ *         description: System dashboard
+ *       403:
+ *         description: Not a super admin
+ */
+router.get("/system", requireAuth, requirePermission("dashboard.system"), dashboardController.system);
+
 export default router;

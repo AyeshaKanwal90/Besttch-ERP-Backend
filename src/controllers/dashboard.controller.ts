@@ -9,6 +9,7 @@ import { getDashboardStats as getCrmStats } from "../services/crmReports.service
 import { getDashboardStats as getErpStats } from "../services/accounts.service";
 import { getDashboardStats as getLogisticsStats } from "../services/shipmentReports.service";
 import { getSupportStats } from "../services/supportTickets.service";
+import { getSystemDashboard } from "../services/systemDashboard.service";
 
 export const stats = asyncHandler(async (req: Request, res: Response) => {
   // Stock value is financial data; only roles that can see inventory
@@ -54,4 +55,9 @@ export const stats = asyncHandler(async (req: Request, res: Response) => {
     logistics,
     support,
   });
+});
+
+/** Super admin only (dashboard.system): users, logins, activity and counts. */
+export const system = asyncHandler(async (_req: Request, res: Response) => {
+  success(res, await getSystemDashboard());
 });
