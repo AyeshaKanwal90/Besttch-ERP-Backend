@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { CURRENCY_TEXT_PREFIX, isCurrencyCode } from "../constants/currencies";
 
 /**
  * Money is stored as Decimal(12,2) and returned as a JSON number. All
@@ -39,4 +40,13 @@ export function formatUsd(value: MoneyInput): string {
   const sign = amount < 0 ? "-" : "";
   const [whole, cents] = Math.abs(amount).toFixed(2).split(".");
   return `${sign}$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${cents}`;
+}
+
+/** "€1,234.50", "PKR 1,234.50": the amount in the given currency (unknown codes are written with the code). */
+export function formatMoney(value: MoneyInput, currency: string): string {
+  if (currency === "USD") return formatUsd(value);
+  const prefix = isCurrencyCode(currency) ? CURRENCY_TEXT_PREFIX[currency] : `${currency} `;
+  const usd = formatUsd(value);
+  const negative = usd.startsWith("-");
+  return `${negative ? "-" : ""}${prefix}${usd.slice(negative ? 2 : 1)}`;
 }

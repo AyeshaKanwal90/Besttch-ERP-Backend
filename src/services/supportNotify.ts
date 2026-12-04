@@ -1,10 +1,11 @@
 import { env } from "../config/env";
 import { sendMail } from "./mail.service";
-import { getBusinessSettings } from "./settings.service";
+import { getBusinessSettings, getSystemSettings } from "./settings.service";
 
 /**
  * Support emails. New requests and client replies go to the support
- * inbox (business setting companyEmail, else SUPPORT_EMAIL, else skipped
+ * inbox (system setting supportEmail, else business setting companyEmail,
+ * else SUPPORT_EMAIL, else skipped
  * with a log line); staff replies go to the client who opened the
  * request. A failed email never fails the request: it is logged.
  */
@@ -17,8 +18,8 @@ interface TicketRef {
 }
 
 export async function supportInboxAddress(): Promise<string | null> {
-  const settings = await getBusinessSettings();
-  return settings.companyEmail.trim() || env.supportEmail || null;
+  const [system, settings] = await Promise.all([getSystemSettings(), getBusinessSettings()]);
+  return system.supportEmail.trim() || settings.companyEmail.trim() || env.supportEmail || null;
 }
 
 async function deliver(message: { to: string; subject: string; text: string }, what: string) {

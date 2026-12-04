@@ -1,5 +1,6 @@
 import nodemailer, { Transporter } from "nodemailer";
 import { env } from "../config/env";
+import { mailSender, parseAddress } from "./settings.service";
 
 export interface MailAttachment {
   filename: string;
@@ -22,6 +23,22 @@ function describeAttachment(attachment: MailAttachment) {
 
 let transporter: Transporter | null = null;
 
+/** Sender name/address from the system settings, else MAIL_FROM. Never fails. */
+async function resolveSender(): Promise<{ name: string; address: string }> {
+  try {
+    return await mailSender();
+  } catch (err) {
+    console.error("Failed to read the mail sender from the system settings:", err);
+    return parseAddress(env.mailFrom);
+  }
+}
+
+function formatSender(sender: { name: string; address: string }) {
+  if (!sender.name) return sender.address;
+  const name = /[",;<>@()]/.test(sender.name) ? `"${sender.name.replace(/"/g, "")}"` : sender.name;
+  return `${name} <${sender.address}>`;
+}
+
 function getTransporter(): Transporter {
   if (!transporter) {
     transporter = nodemailer.createTransport({
@@ -40,12 +57,13 @@ function getTransporter(): Transporter {
  * password reset can still be tested end to end.
  */
 export async function sendMail(message: MailMessage): Promise<void> {
+  const sender = await resolveSender();
   if (!env.smtp.host) {
     console.log(
       [
         "",
         "──────── Email (SMTP not configured, not sent) ────────",
-        `From:    ${env.mailFrom}`,
+        `From:    ${formatSender(sender)}`,
         `To:      ${message.to}`,
         `Subject: ${message.subject}`,
         ...(message.attachments?.length
@@ -60,5 +78,5 @@ export async function sendMail(message: MailMessage): Promise<void> {
     return;
   }
 
-  await getTransporter().sendMail({ from: env.mailFrom, ...message });
+  await getTransporter().sendMail({ from: formatSender(sender), ...message });
 }

@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
 import { assertCategoryExists } from "./categories.service";
+import { getBusinessSettings } from "./settings.service";
 import { getLowStockProductIds, isLowStock } from "./stockLevels";
 import { detectImageType, storage } from "./storage.service";
 
@@ -213,7 +214,7 @@ export async function createProduct(input: ProductInput) {
       unit: input.unit ?? "piece",
       categoryId: input.categoryId ?? null,
       unitPrice: new Prisma.Decimal(input.unitPrice ?? 0),
-      reorderLevel: input.reorderLevel ?? 0,
+      reorderLevel: input.reorderLevel ?? (await getBusinessSettings()).lowStockDefault,
       isActive: input.isActive ?? true,
     },
 

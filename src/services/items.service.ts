@@ -6,6 +6,7 @@ import { ApiError } from "../utils/ApiError";
 import { recordMovements } from "./stockMovements.service";
 import { getLowStockProductIds } from "./stockLevels";
 import { createAdjustment } from "./stockAdjustments.service";
+import { getBusinessSettings } from "./settings.service";
 
 interface CreateItemInput {
   barcode: string;
@@ -187,6 +188,9 @@ export async function createItem(
 
           // The first item's price becomes the product's default.
           unitPrice: new Prisma.Decimal(input.price ?? 0),
+
+          // Same default threshold as products created on the Products page.
+          reorderLevel: (await getBusinessSettings(tx)).lowStockDefault,
 
           isActive: true,
         },

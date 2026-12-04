@@ -13,6 +13,8 @@ export interface FileStorage {
   save(data: Buffer, options: { folder: string; extension: string; contentType: string }): Promise<string>;
   /** Deletes a file previously returned by save(). Unknown URLs are ignored. */
   remove(url: string): Promise<void>;
+  /** The contents of a file previously returned by save(), or null if it's gone. */
+  read(url: string): Promise<Buffer | null>;
 }
 
 /** Files under UPLOAD_DIR, served by the API at /uploads. */
@@ -32,12 +34,23 @@ class LocalDiskStorage implements FileStorage {
   }
 
   async remove(url: string) {
-    if (!url.startsWith(`${this.publicBase}/`)) return;
+    const target = this.localPath(url);
+    if (target) await fs.rm(target, { force: true });
+  }
+
+  async read(url: string) {
+    const target = this.localPath(url);
+    if (!target) return null;
+    return fs.readFile(target).catch(() => null);
+  }
+
+  /** The file behind a public URL; null for URLs that aren't ours or point outside the upload directory. */
+  private localPath(url: string): string | null {
+    if (!url.startsWith(`${this.publicBase}/`)) return null;
     const relative = url.slice(this.publicBase.length + 1);
     const target = path.resolve(this.root, relative);
-    // Never delete outside the upload directory.
-    if (!target.startsWith(path.resolve(this.root) + path.sep)) return;
-    await fs.rm(target, { force: true });
+    if (!target.startsWith(path.resolve(this.root) + path.sep)) return null;
+    return target;
   }
 }
 

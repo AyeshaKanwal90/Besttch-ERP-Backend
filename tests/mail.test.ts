@@ -6,6 +6,12 @@ jest.mock("nodemailer", () => ({
   default: { createTransport: createTransportMock },
 }));
 
+// The sender can be overridden in the system settings; none stored by default.
+const findSetting = jest.fn();
+jest.mock("../src/config/prisma", () => ({
+  prisma: { setting: { findUnique: (...args: unknown[]) => findSetting(...args) } },
+}));
+
 // mail.service reads env at import, so load a fresh copy per case.
 function loadMailService(vars: Record<string, string | undefined>) {
   const saved = { ...process.env };
@@ -30,6 +36,8 @@ const MESSAGE = { to: "someone@example.com", subject: "Hello", text: "Body with 
 beforeEach(() => {
   sendMailMock.mockReset();
   createTransportMock.mockClear();
+  findSetting.mockReset();
+  findSetting.mockResolvedValue(null);
 });
 
 describe("sendMail", () => {
@@ -91,6 +99,16 @@ describe("sendMail", () => {
       auth: { user: "mailer", pass: "secret" },
     });
     expect(sendMailMock).toHaveBeenCalledWith({ from: "BestTech <hello@example.com>", ...MESSAGE });
+  });
+
+  it("uses the sender from the system settings over MAIL_FROM", async () => {
+    findSetting.mockResolvedValue({ key: "system", value: { mailFromName: "Acme, Billing", mailFromEmail: "" } });
+    const { sendMail } = loadMailService({ SMTP_HOST: "smtp.example.com", MAIL_FROM: "BestTech <hello@example.com>" });
+    sendMailMock.mockResolvedValue({});
+
+    await sendMail(MESSAGE);
+
+    expect(sendMailMock).toHaveBeenCalledWith({ from: '"Acme, Billing" <hello@example.com>', ...MESSAGE });
   });
 
   it("omits auth when no SMTP user is set", async () => {
