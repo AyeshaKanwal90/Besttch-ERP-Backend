@@ -163,7 +163,9 @@ Sessions are a JWT in an httpOnly cookie (`COOKIE_NAME`), set by
 
 Swagger UI: `http://localhost:4000/api-docs`. The raw OpenAPI JSON is at
 `http://localhost:4000/api-docs.json`. The spec is built from the
-`@openapi` blocks in `src/routes/*.ts`.
+`@openapi` blocks in `src/routes/*.ts`; `tests/swaggerCoverage.test.ts`
+fails when a route is missing from it or lacks tags, parameters, a body or
+responses.
 
 ## Uploads
 

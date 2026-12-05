@@ -1,6 +1,6 @@
 import swaggerJsdoc from "swagger-jsdoc";
 
-const swaggerOptions: swaggerJsdoc.Options = {
+export const swaggerOptions: swaggerJsdoc.Options = {
   definition: {
     openapi: "3.0.0",
 
@@ -79,7 +79,8 @@ const swaggerOptions: swaggerJsdoc.Options = {
       },
       {
         name: "Settings",
-        description: "Business settings: tax rate, payment terms and the invoice header",
+        description:
+          "Business settings (company details, currency, tax, invoice prefix, logo) and system settings (mail sender, support inbox, portal invitations)",
       },
       {
         name: "Orders",
@@ -104,6 +105,10 @@ const swaggerOptions: swaggerJsdoc.Options = {
       {
         name: "Support",
         description: "The internal support inbox: client requests, replies and closing",
+      },
+      {
+        name: "Reports",
+        description: "Revenue, orders and stock reports, and Excel/PDF exports of reports, lists and the audit log",
       },
       {
         name: "Audit log",
