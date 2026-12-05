@@ -2,8 +2,9 @@ import { prisma } from "../../config/prisma";
 import { ApiError } from "../../utils/ApiError";
 import { can, CrmActor } from "../crmAccess";
 import { getBusinessSettings } from "../settings.service";
+import { loadLogoForPdf } from "../settingsLogo.service";
 import { ExportDefinition } from "./exportContext";
-import { CONTENT_TYPES, ExportFormat, exportFileName } from "./exportDocument";
+import { CONTENT_TYPES, ExportDocument, ExportFormat, exportFileName } from "./exportDocument";
 import { crmReportExport, shipmentReportExport } from "./teamReportExports";
 import { ordersReportExport, revenueExport, stockReportExport } from "./financialReportExports";
 import { inventoryExport, invoicesExport, ordersExport } from "./listExports";
@@ -45,6 +46,12 @@ async function userLabel(user: { id: number; email: string }) {
   return row?.name ? `${row.name} (${user.email})` : user.email;
 }
 
+/** The PDF with the business header and logo from the settings, as on invoices. */
+async function renderExportPdf(doc: ExportDocument) {
+  const settings = await getBusinessSettings();
+  return renderPdf(doc, settings, await loadLogoForPdf(settings.logoUrl));
+}
+
 /** Builds the export for the caller and renders it in the chosen format. */
 export async function runExport(
   definition: ExportDefinition,
@@ -58,6 +65,6 @@ export async function runExport(
     generatedBy: await userLabel(options.user),
     now,
   });
-  const body = format === "xlsx" ? await renderXlsx(doc) : await renderPdf(doc, await getBusinessSettings());
+  const body = format === "xlsx" ? await renderXlsx(doc) : await renderExportPdf(doc);
   return { body, contentType: CONTENT_TYPES[format], fileName: exportFileName(doc.name, format, now) };
 }

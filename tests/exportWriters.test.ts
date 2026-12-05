@@ -80,12 +80,23 @@ describe("renderXlsx", () => {
   });
 });
 
+// A 1x1 PNG.
+const LOGO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+
 describe("renderPdf", () => {
   it("renders a PDF document", async () => {
     const pdf = await renderPdf(sampleDoc(), BUSINESS_DEFAULTS);
 
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(pdf.length).toBeGreaterThan(1000);
+    expect(pdf.toString("latin1")).not.toContain("/Subtype /Image");
+  });
+
+  it("draws the company logo when there is one", async () => {
+    const pdf = await renderPdf(sampleDoc(), BUSINESS_DEFAULTS, LOGO);
+
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdf.toString("latin1")).toContain("/Subtype /Image");
   });
 
   it("spreads long tables over several pages, in landscape when asked", async () => {

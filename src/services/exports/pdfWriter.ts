@@ -4,9 +4,10 @@ import { BusinessSettings } from "../settings.service";
 import { ExportColumn, ExportDocument, ExportTable, formatCell, formatLocalDateTime } from "./exportDocument";
 
 /**
- * Renders an export as a PDF: the business header (as on invoices), the
- * title, range and filters, a totals block, then each table with its
- * header row repeated on every page, and "Page x of y" in the footer.
+ * Renders an export as a PDF: the business header and logo (as on
+ * invoices), the title, range and filters, a totals block, then each
+ * table with its header row repeated on every page, and "Page x of y" in
+ * the footer.
  */
 
 const MARGIN = 40;
@@ -79,11 +80,11 @@ function drawTable(doc: PDFKit.PDFDocument, table: ExportTable, currency: string
   doc.y += 14;
 }
 
-function drawIntro(doc: PDFKit.PDFDocument, report: ExportDocument, settings: BusinessSettings) {
+function drawIntro(doc: PDFKit.PDFDocument, report: ExportDocument, settings: BusinessSettings, logo: Buffer | null) {
   const left = MARGIN;
   const width = doc.page.width - MARGIN * 2;
 
-  drawBusinessHeader(doc, settings, left, MARGIN, width / 2);
+  drawBusinessHeader(doc, settings, left, MARGIN, width / 2, logo);
   const headerBottom = doc.y;
   doc.font("Helvetica-Bold").fontSize(16).fillColor(TEXT).text(report.title, left + width / 2, MARGIN, { width: width / 2, align: "right" });
   doc.font("Helvetica").fontSize(9).fillColor(MUTED);
@@ -137,7 +138,8 @@ function drawPageNumbers(doc: PDFKit.PDFDocument) {
   }
 }
 
-export function renderPdf(report: ExportDocument, settings: BusinessSettings): Promise<Buffer> {
+/** `logo` is the company logo (PNG/JPEG, from loadLogoForPdf), drawn above the business header. */
+export function renderPdf(report: ExportDocument, settings: BusinessSettings, logo: Buffer | null = null): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: "A4",
@@ -152,7 +154,7 @@ export function renderPdf(report: ExportDocument, settings: BusinessSettings): P
     doc.on("error", reject);
 
     try {
-      drawIntro(doc, report, settings);
+      drawIntro(doc, report, settings, logo);
       for (const table of report.tables) {
         drawTable(doc, { ...table, columns: table.columns.filter((column) => !column.xlsxOnly) }, report.currency);
       }

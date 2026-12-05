@@ -9,6 +9,7 @@ import { createApp } from "../src/app";
 import { FAKE_ADMIN, FAKE_CLIENT, FAKE_STAFF, FAKE_SUPER_ADMIN, makeAuthCookie, useValidSessions } from "./helpers/authToken";
 import { useDefaultPermissions } from "./helpers/permissions";
 import { invoiceRow, MockPrisma, resetErpMocks } from "./helpers/erp";
+import * as settingsLogo from "../src/services/settingsLogo.service";
 
 const app = createApp();
 const db = prisma as unknown as MockPrisma;
@@ -127,6 +128,20 @@ describe("export files", () => {
     expect(workbook.getWorksheet("By company")!.getCell("A2").value).toBe("Northwind");
     // Both calls asked the database the same thing.
     expect(db.invoice.findMany.mock.calls[1][0].where).toEqual(db.invoice.findMany.mock.calls[0][0].where);
+  });
+
+  it("loads the company logo from the settings for PDFs only", async () => {
+    const logoUrl = "http://localhost:4000/uploads/branding/logo.png";
+    db.setting.findUnique.mockResolvedValue({ key: "business", value: { logoUrl } });
+    const load = jest.spyOn(settingsLogo, "loadLogoForPdf").mockResolvedValue(null);
+
+    expect((await download("/api/exports/orders?format=xlsx")).status).toBe(200);
+    expect(load).not.toHaveBeenCalled();
+    const pdf = await download("/api/exports/orders?format=pdf");
+
+    expect(pdf.status).toBe(200);
+    expect(load).toHaveBeenCalledWith(logoUrl);
+    load.mockRestore();
   });
 
   it("exports the invoice list through the list query", async () => {
