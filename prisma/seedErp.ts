@@ -30,7 +30,6 @@ export async function seedErpDemo(prisma: PrismaClient) {
 
   const ids = {
     admin: await userId("admin@besttech.com"),
-    diego: await userId("diego.fernandez@besttech.com"),
     northwind: await companyId("Northwind Traders"),
     globex: await companyId("Globex Logistics"),
     initech: await companyId("Initech Solutions"),
@@ -53,6 +52,8 @@ export async function seedErpDemo(prisma: PrismaClient) {
     return;
   }
   const id = ids as Record<keyof typeof ids, number>;
+  // Diego fulfils the first order when the demo staff exist (SEED_DEMO_USERS).
+  const fulfiller = (await userId("diego.fernandez@besttech.com")) ?? id.admin;
 
   console.log("Seeding ERP demo data...");
 
@@ -83,7 +84,7 @@ export async function seedErpDemo(prisma: PrismaClient) {
   // Orders --------------------------------------------------------------
   const o1 = await createOrder({ companyId: id.northwind, contactId: id.maria, notes: "Laptop refresh, first batch", lines: [{ productId: id.dell, quantity: 2 }, { productId: id.mouse, quantity: 2 }] }, id.admin);
   await confirmOrder(o1.id);
-  await fulfilOrder(o1.id, { warehouseId: main.id, userId: id.diego });
+  await fulfilOrder(o1.id, { warehouseId: main.id, userId: fulfiller });
 
   const o2 = await createOrder({ companyId: id.initech, contactId: id.chloe, lines: [{ productId: id.hp, quantity: 1 }, { productId: id.dock, quantity: 2 }] }, id.admin);
   await confirmOrder(o2.id);

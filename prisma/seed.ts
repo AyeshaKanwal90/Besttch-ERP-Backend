@@ -19,6 +19,10 @@ const ROLE_DEFS = [
 // with the defaults. Otherwise changes made through the API are kept.
 const RESET_PERMISSIONS = process.env.SEED_RESET_PERMISSIONS === "true";
 
+// SEED_DEMO_USERS=false skips the sample staff and client users and the
+// demo login events. The super admin is always created.
+const DEMO_USERS = process.env.SEED_DEMO_USERS !== "false";
+
 const FAKE_STAFF_NAMES = [
   "Amara Chen", "Diego Fernandez", "Priya Sharma", "Liam O'Connor", "Sofia Rossi",
 ];
@@ -91,6 +95,64 @@ async function main() {
     },
   });
 
+  if (DEMO_USERS) {
+    await seedDemoUsers(roles);
+  } else {
+    console.log("Skipping the sample staff and client users (SEED_DEMO_USERS=false).");
+  }
+
+  if (process.env.SEED_DEMO_INVENTORY === "false") {
+    console.log("Skipping inventory demo data (SEED_DEMO_INVENTORY=false).");
+  } else {
+    await seedInventoryDemo();
+  }
+
+  if (process.env.SEED_DEMO_CRM === "false") {
+    console.log("Skipping CRM demo data (SEED_DEMO_CRM=false).");
+  } else {
+    await seedCrmDemo();
+  }
+
+  if (process.env.SEED_DEMO_ERP === "false") {
+    console.log("Skipping ERP demo data (SEED_DEMO_ERP=false).");
+  } else {
+    await seedErpDemo(prisma);
+  }
+
+  if (process.env.SEED_DEMO_LOGISTICS === "false") {
+    console.log("Skipping logistics demo data (SEED_DEMO_LOGISTICS=false).");
+  } else {
+    await seedLogisticsDemo(prisma);
+  }
+
+  if (process.env.SEED_DEMO_PORTAL === "false") {
+    console.log("Skipping client portal demo data (SEED_DEMO_PORTAL=false).");
+  } else {
+    await seedPortalDemo(prisma);
+  }
+
+  if (DEMO_USERS) await seedLoginEvents();
+
+  console.log("\nSeed complete.\n");
+  console.log("========================================");
+  console.log(" Seeded admin login");
+  console.log(" Email:    admin@besttech.com");
+  console.log(` Password: ${adminPassword}`);
+  console.log("========================================");
+  console.warn(" WARNING: the super admin starts with this well-known default password.");
+  console.warn(" Log in and change it straight away on the profile page (PUT /api/auth/me),");
+  console.warn(" before anyone else can reach the API.");
+  console.log("========================================");
+  if (DEMO_USERS) {
+    console.log(" Sample staff/client users password: Password@123");
+    console.log(" Portal clients: noah.williams@clientmail.com (Initech), fatima.al.sayed@clientmail.com (Northwind)\n");
+  } else {
+    console.log(" No sample staff or client users were created (SEED_DEMO_USERS=false).\n");
+  }
+}
+
+/** The sample staff and client users (SEED_DEMO_USERS). Existing users are left as they are. */
+async function seedDemoUsers(roles: Record<string, { id: number }>) {
   console.log("Seeding sample staff and client users...");
   const samplePassword = await bcrypt.hash("Password@123", 10);
 
@@ -125,47 +187,6 @@ async function main() {
       },
     });
   }
-
-  if (process.env.SEED_DEMO_INVENTORY === "false") {
-    console.log("Skipping inventory demo data (SEED_DEMO_INVENTORY=false).");
-  } else {
-    await seedInventoryDemo();
-  }
-
-  if (process.env.SEED_DEMO_CRM === "false") {
-    console.log("Skipping CRM demo data (SEED_DEMO_CRM=false).");
-  } else {
-    await seedCrmDemo();
-  }
-
-  if (process.env.SEED_DEMO_ERP === "false") {
-    console.log("Skipping ERP demo data (SEED_DEMO_ERP=false).");
-  } else {
-    await seedErpDemo(prisma);
-  }
-
-  if (process.env.SEED_DEMO_LOGISTICS === "false") {
-    console.log("Skipping logistics demo data (SEED_DEMO_LOGISTICS=false).");
-  } else {
-    await seedLogisticsDemo(prisma);
-  }
-
-  if (process.env.SEED_DEMO_PORTAL === "false") {
-    console.log("Skipping client portal demo data (SEED_DEMO_PORTAL=false).");
-  } else {
-    await seedPortalDemo(prisma);
-  }
-
-  await seedLoginEvents();
-
-  console.log("\nSeed complete.\n");
-  console.log("========================================");
-  console.log(" Seeded admin login");
-  console.log(" Email:    admin@besttech.com");
-  console.log(` Password: ${adminPassword}`);
-  console.log("========================================");
-  console.log(" Sample staff/client users password: Password@123");
-  console.log(" Portal clients: noah.williams@clientmail.com (Initech), fatima.al.sayed@clientmail.com (Northwind)\n");
 }
 
 function slugify(name: string) {
@@ -325,12 +346,17 @@ async function seedCrmDemo() {
     userIdByEmail("liam.o.connor@besttech.com"),
     userIdByEmail("noah.williams@clientmail.com"),
   ]);
-  if (!adminId || !diego || !priya || !liam) {
-    console.log("Demo users are missing; skipping the CRM demo set.");
+  if (!adminId) {
+    console.log("The super admin is missing; skipping the CRM demo set.");
     return;
   }
-
   console.log("Seeding CRM demo data...");
+  // Without the demo staff (SEED_DEMO_USERS=false) records are left
+  // unassigned and tasks, which need an assignee, go to the super admin.
+  if (!diego || !priya || !liam) {
+    console.log("  Demo staff users are missing; CRM demo records are left unassigned.");
+  }
+  const assignee = (id: number | null) => id ?? adminId;
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -392,12 +418,12 @@ async function seedCrmDemo() {
 
     await tx.task.createMany({
       data: [
-        { title: "Send the revised network quote", priority: "high", dueAt: dueToday, assignedToId: diego, createdById: adminId, dealId: networkDeal.id },
-        { title: "Call Lily Evans back", description: "She asked for a callback about the network survey.", dueAt: daysFromNow(-1), assignedToId: diego, createdById: diego, leadId: lilyLead.id },
-        { title: "Prepare the workstation demo", dueAt: daysFromNow(6), assignedToId: diego, createdById: adminId, dealId: workstationDeal.id },
-        { title: "Check in after the laptop delivery", status: "done", completedAt: daysFromNow(-2), dueAt: daysFromNow(-3), assignedToId: diego, createdById: diego, contactId: maria.id },
-        { title: "Book a site visit at Globex", dueAt: daysFromNow(3), assignedToId: priya, createdById: adminId, dealId: scannerDeal.id },
-        { title: "Follow up with Ana Costa", priority: "low", dueAt: daysFromNow(-2), assignedToId: liam, createdById: adminId, leadId: anaLead.id },
+        { title: "Send the revised network quote", priority: "high", dueAt: dueToday, assignedToId: assignee(diego), createdById: adminId, dealId: networkDeal.id },
+        { title: "Call Lily Evans back", description: "She asked for a callback about the network survey.", dueAt: daysFromNow(-1), assignedToId: assignee(diego), createdById: diego, leadId: lilyLead.id },
+        { title: "Prepare the workstation demo", dueAt: daysFromNow(6), assignedToId: assignee(diego), createdById: adminId, dealId: workstationDeal.id },
+        { title: "Check in after the laptop delivery", status: "done", completedAt: daysFromNow(-2), dueAt: daysFromNow(-3), assignedToId: assignee(diego), createdById: diego, contactId: maria.id },
+        { title: "Book a site visit at Globex", dueAt: daysFromNow(3), assignedToId: assignee(priya), createdById: adminId, dealId: scannerDeal.id },
+        { title: "Follow up with Ana Costa", priority: "low", dueAt: daysFromNow(-2), assignedToId: assignee(liam), createdById: adminId, leadId: anaLead.id },
       ],
     });
 
