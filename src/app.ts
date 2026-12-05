@@ -29,7 +29,7 @@ export function createApp() {
         persistAuthorization: true,
         withCredentials: true,
       },
-      customSiteTitle: "BestTch API",
+      customSiteTitle: "BestTech ERP API",
     })
   );
 

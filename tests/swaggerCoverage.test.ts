@@ -136,6 +136,7 @@ describe("API docs routes", () => {
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toContain("application/json");
     expect(res.body.openapi).toBe("3.0.0");
+    expect(res.body.info).toMatchObject({ title: "BestTech ERP API", version: "1.0.0" });
     expect(Object.keys(res.body.paths).length).toBeGreaterThan(100);
   });
 

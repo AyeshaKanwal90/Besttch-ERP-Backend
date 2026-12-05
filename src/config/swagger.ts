@@ -5,9 +5,14 @@ export const swaggerOptions: swaggerJsdoc.Options = {
     openapi: "3.0.0",
 
     info: {
-      title: "Luggage Storage API",
+      title: "BestTech ERP API",
       version: "1.0.0",
-      description: "API documentation for the Luggage Storage backend",
+      description:
+        "REST API of BestTech ERP Core: users and roles, inventory, CRM, orders, invoices and accounts, logistics, " +
+        "the client portal and support inbox, reports and Excel/PDF exports, settings and the audit log. " +
+        "Every path is under /api. Log in with POST /auth/login; the session is an httpOnly cookie sent with " +
+        "each request. Endpoints check the caller's role permissions and answer 401 without a session, 403 " +
+        "without the permission and 422 with field errors for invalid input.",
     },
 
     servers: [
@@ -19,10 +24,11 @@ export const swaggerOptions: swaggerJsdoc.Options = {
 
     components: {
       securitySchemes: {
-        bearerAuth: {
-          type: "http",
-          scheme: "bearer",
-          bearerFormat: "JWT",
+        // The login cookie (COOKIE_NAME, default besttech_token) set by POST /auth/login.
+        cookieAuth: {
+          type: "apiKey",
+          in: "cookie",
+          name: "besttech_token",
         },
       },
     },
