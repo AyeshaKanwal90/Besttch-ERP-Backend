@@ -47,6 +47,10 @@ const LABELS: Record<string, string> = {
   to: "To",
   sort: "Sort",
   direction: "Direction",
+  actorId: "User",
+  action: "Action",
+  entityType: "Entity type",
+  entityId: "Entity ID",
 };
 
 const HIDDEN = new Set(["format", "page", "per_page"]);
@@ -62,6 +66,7 @@ async function nameOf(key: string, id: number): Promise<string | null> {
       return (await prisma.category.findFirst({ ...where, select: { name: true } }))?.name ?? null;
     case "assignedToId":
     case "ownerId":
+    case "actorId":
       return (await prisma.user.findFirst({ ...where, select: { name: true } }))?.name ?? null;
     case "orderId":
       return (await prisma.order.findFirst({ ...where, select: { orderNumber: true } }))?.orderNumber ?? null;

@@ -16,6 +16,8 @@ export interface ExportColumn {
   type?: ColumnType;
   /** Relative width (characters in Excel, a weight in the PDF). */
   width?: number;
+  /** Only in the xlsx (e.g. raw JSON too long for a PDF line). */
+  xlsxOnly?: boolean;
 }
 
 export type ExportRow = Record<string, unknown>;

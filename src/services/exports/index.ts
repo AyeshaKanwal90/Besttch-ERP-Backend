@@ -8,6 +8,7 @@ import { crmReportExport, shipmentReportExport } from "./teamReportExports";
 import { ordersReportExport, revenueExport, stockReportExport } from "./financialReportExports";
 import { inventoryExport, invoicesExport, ordersExport } from "./listExports";
 import { contactsExport, leadsExport, shipmentsExport } from "./scopedListExports";
+import { auditLogsExport } from "./auditLogExport";
 import { renderPdf } from "./pdfWriter";
 import { renderXlsx } from "./xlsxWriter";
 
@@ -24,6 +25,7 @@ export const EXPORTS: Record<string, ExportDefinition> = {
   shipments: shipmentsExport,
   leads: leadsExport,
   contacts: contactsExport,
+  "audit-logs": auditLogsExport,
 };
 
 /** One of the view permissions, plus exports.financial for financial data. */

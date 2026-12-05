@@ -153,7 +153,9 @@ export function renderPdf(report: ExportDocument, settings: BusinessSettings): P
 
     try {
       drawIntro(doc, report, settings);
-      for (const table of report.tables) drawTable(doc, table, report.currency);
+      for (const table of report.tables) {
+        drawTable(doc, { ...table, columns: table.columns.filter((column) => !column.xlsxOnly) }, report.currency);
+      }
       drawPageNumbers(doc);
       doc.end();
     } catch (error) {

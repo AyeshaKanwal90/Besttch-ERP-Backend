@@ -16,8 +16,9 @@ const router = Router();
  *       permission + exports.financial), crm, shipments-report (report view
  *       or .team, scoped), invoices, orders (list view + exports.financial),
  *       inventory (products.view), shipments, leads, contacts (view or
- *       .assigned, scoped like the list). Takes the same filters as the
- *       matching endpoint. The file is named <name>-YYYY-MM-DD.xlsx|pdf.
+ *       .assigned, scoped like the list), audit-logs (audit.view, super
+ *       admin only; the xlsx adds a Meta JSON column). Takes the same
+ *       filters as the matching endpoint. The file is named <name>-YYYY-MM-DD.xlsx|pdf.
  *       At most 10,000 rows.
  *     parameters:
  *       - { in: path, name: name, required: true, schema: { type: string } }
