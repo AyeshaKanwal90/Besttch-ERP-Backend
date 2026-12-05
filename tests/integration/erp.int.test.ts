@@ -342,7 +342,8 @@ describe("(e) permissions", () => {
       staff.get("/settings/business"),
       staff.get("/dashboard/stats"),
     ]);
-    expect(reads.map((r) => r.status)).toEqual(Array(8).fill(200));
+    // The invoice CSV export needs exports.financial, which staff don't have.
+    expect(reads.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 403, 200, 200]);
     expect(reads[7].body.data.erp).toMatchObject({ totalOrders: 1, revenueTotal: null, outstandingInvoices: { count: 1, amount: null } });
 
     const writes = await Promise.all([
