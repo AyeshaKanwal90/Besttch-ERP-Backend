@@ -18,6 +18,9 @@ jest.mock("../src/config/prisma", () => ({
     rolePermission: {
       findMany: jest.fn(),
     },
+    auditLog: {
+      create: jest.fn(),
+    },
   },
 }));
 

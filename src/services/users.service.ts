@@ -4,6 +4,7 @@ import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
 import { ROLES } from "../constants/roles";
 import { AuthUser } from "../types/express";
+import { audit, changedFields } from "./audit.service";
 
 interface ListUsersParams {
   search?: string;
@@ -132,7 +133,7 @@ export async function createUser(input: {
 
   const fullName = `${input.firstName.trim()} ${input.lastName.trim()}`;
 
-  return prisma.user.create({
+  const user = await prisma.user.create({
     data: {
       name: fullName,
       email: input.email.toLowerCase(),
@@ -144,6 +145,15 @@ export async function createUser(input: {
 
     select: userSelect,
   });
+
+  await audit(prisma, actor(actingUser), {
+    action: "user.created",
+    entityType: "user",
+    entityId: user.id,
+    summary: `Created user ${user.email} (${role.name})`,
+    meta: { after: { name: fullName, email: input.email.toLowerCase(), phone: input.phoneNumber, role: role.name, status: input.status ?? "active" } },
+  });
+  return user;
 }
 
 export async function updateUser(
@@ -169,7 +179,7 @@ export async function updateUser(
     await assertEmailAvailable(input.email);
   }
 
-  return prisma.user.update({
+  const user = await prisma.user.update({
     where: {
       id,
     },
@@ -221,6 +231,11 @@ export async function updateUser(
 
     select: userSelect,
   });
+
+  await auditUserUpdate(target, user, Boolean(input.password), actingUser).catch((err) =>
+    console.error("Failed to audit the user update:", err)
+  );
+  return user;
 }
 
 /**
@@ -237,10 +252,18 @@ export async function deleteUser(
     throw ApiError.forbidden("You cannot delete your own account");
   }
 
-  await findEditableTargetOrThrow(id, actingUser, { includeArchived: options.permanent });
+  const target = await findEditableTargetOrThrow(id, actingUser, { includeArchived: options.permanent });
+  const meta = { email: target.email, role: target.role.name };
 
   if (options.permanent) {
     await prisma.user.delete({ where: { id } });
+    await audit(prisma, actor(actingUser), {
+      action: "user.deleted_permanent",
+      entityType: "user",
+      entityId: id,
+      summary: `Permanently deleted user ${target.email}`,
+      meta,
+    });
     return;
   }
 
@@ -253,6 +276,13 @@ export async function deleteUser(
       tokenVersion: { increment: 1 },
     },
   });
+  await audit(prisma, actor(actingUser), {
+    action: "user.archived",
+    entityType: "user",
+    entityId: id,
+    summary: `Archived user ${target.email}`,
+    meta,
+  });
 }
 
 export async function setUserStatus(
@@ -264,9 +294,9 @@ export async function setUserStatus(
     throw ApiError.forbidden("You cannot deactivate your own account");
   }
 
-  await findEditableTargetOrThrow(id, actingUser);
+  const target = await findEditableTargetOrThrow(id, actingUser);
 
-  return prisma.user.update({
+  const user = await prisma.user.update({
     where: {
       id,
     },
@@ -278,6 +308,54 @@ export async function setUserStatus(
 
     select: userSelect,
   });
+
+  await auditUserUpdate(target, user, false, actingUser).catch((err) =>
+    console.error("Failed to audit the user status change:", err)
+  );
+  return user;
+}
+
+function actor(actingUser: AuthUser) {
+  return { id: actingUser.id, email: actingUser.email };
+}
+
+/**
+ * One audit entry per kind of change: role, status, and the other fields
+ * (name, email, phone; a password change is noted, never its value).
+ */
+async function auditUserUpdate(
+  before: { email: string; name: string; phone: string | null; status: string; role: { name: string } },
+  after: { id: number; email: string; name: string; phone: string | null; status: string; role: { name: string } },
+  passwordChanged: boolean,
+  actingUser: AuthUser
+) {
+  const entry = { entityType: "user", entityId: after.id };
+  if (before.role.name !== after.role.name) {
+    await audit(prisma, actor(actingUser), {
+      ...entry,
+      action: "user.role_changed",
+      summary: `Changed the role of ${after.email} from ${before.role.name} to ${after.role.name}`,
+      meta: { before: { role: before.role.name }, after: { role: after.role.name } },
+    });
+  }
+  if (before.status !== after.status) {
+    await audit(prisma, actor(actingUser), {
+      ...entry,
+      action: "user.status_changed",
+      summary: `${after.status === "active" ? "Activated" : "Deactivated"} user ${after.email}`,
+      meta: { before: { status: before.status }, after: { status: after.status } },
+    });
+  }
+  const fields = (u: typeof before) => ({ name: u.name, email: u.email, phone: u.phone });
+  const changes = changedFields(fields(before), fields(after));
+  if (changes || passwordChanged) {
+    await audit(prisma, actor(actingUser), {
+      ...entry,
+      action: "user.updated",
+      summary: `Updated user ${after.email}: ${[...Object.keys(changes?.after ?? {}), ...(passwordChanged ? ["password"] : [])].join(", ")}`,
+      meta: { ...(changes ?? { before: {}, after: {} }), ...(passwordChanged ? { passwordChanged: true } : {}) },
+    });
+  }
 }
 
 async function assertRoleExists(roleId: number) {
