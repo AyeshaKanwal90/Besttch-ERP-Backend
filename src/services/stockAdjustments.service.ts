@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { AdjustmentStatus, AdjustmentType, Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
+import { audit } from "./audit.service";
 import { ApiError } from "../utils/ApiError";
 import { MovementInput, recordMovements } from "./stockMovements.service";
 
@@ -361,6 +362,13 @@ export async function approveAdjustment(id: number, reviewerId: number) {
       tx
     );
     await applyAdjustment(tx, adjustment, adjustment.lines, reviewerId);
+    await audit(tx, reviewerId, {
+      action: "stock_adjustment.approved",
+      entityType: "stock_adjustment",
+      entityId: id,
+      summary: `Approved stock adjustment #${id} (${adjustment.type}, ${adjustment.lines.length} line${adjustment.lines.length === 1 ? "" : "s"})`,
+      meta: { type: adjustment.type, reason: adjustment.reason, lines: auditLines(adjustment.lines) },
+    });
   });
 
   return getAdjustment(id);
@@ -376,7 +384,25 @@ export async function rejectAdjustment(id: number, reviewerId: number, rejectRea
     if (!exists) throw ApiError.notFound("Stock adjustment not found");
     throw ApiError.unprocessable(`This adjustment has already been ${exists.status}`);
   }
-  return getAdjustment(id);
+  const rejected = await getAdjustment(id);
+  await audit(prisma, reviewerId, {
+    action: "stock_adjustment.rejected",
+    entityType: "stock_adjustment",
+    entityId: id,
+    summary: `Rejected stock adjustment #${id} (${rejected.type}): ${rejectReason}`,
+    meta: {
+      type: rejected.type,
+      reason: rejected.reason,
+      rejectReason,
+      lines: auditLines(rejected.lines.map((l) => ({ ...l, productId: l.product.id, warehouseId: l.warehouse.id }))),
+    },
+  });
+  return rejected;
+}
+
+/** The adjustment lines as stored in audit entries. */
+function auditLines(lines: { productId: number; warehouseId: number; quantity: number; serials: string[]; itemIds: number[] }[]) {
+  return lines.map((l) => ({ productId: l.productId, warehouseId: l.warehouseId, quantity: l.quantity, serials: l.serials, itemIds: l.itemIds }));
 }
 
 export async function getAdjustment(id: number, viewer?: { id: number; canSeeAll: boolean }) {

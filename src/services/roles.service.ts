@@ -7,6 +7,7 @@ import {
 } from "../constants/permissions";
 import { ROLES } from "../constants/roles";
 import { ApiError } from "../utils/ApiError";
+import { audit } from "./audit.service";
 import { clearPermissionCache, getRolePermissions } from "./permissions.service";
 
 const roleSelect = { id: true, name: true, displayName: true } as const;
@@ -63,6 +64,10 @@ export async function setRolePermissions(id: number, requested: string[]) {
     }
   }
 
+  const before = await getRolePermissions(role.name);
+  const added = PERMISSION_NAMES.filter((name) => wanted.includes(name) && !before.has(name));
+  const removed = PERMISSION_NAMES.filter((name) => before.has(name) && !wanted.includes(name));
+
   await prisma.$transaction(async (tx) => {
     // Make sure every catalogue entry has a row, in case the seed hasn't
     // been run since a permission was added.
@@ -81,6 +86,16 @@ export async function setRolePermissions(id: number, requested: string[]) {
     if (rows.length) {
       await tx.rolePermission.createMany({
         data: rows.map((row) => ({ roleId: role.id, permissionId: row.id })),
+      });
+    }
+
+    if (added.length || removed.length) {
+      await audit(tx, undefined, {
+        action: "role.permissions_updated",
+        entityType: "role",
+        entityId: role.id,
+        summary: `Changed ${role.displayName} permissions (${added.length} added, ${removed.length} removed)`,
+        meta: { roleId: role.id, roleName: role.name, added, removed },
       });
     }
   });
