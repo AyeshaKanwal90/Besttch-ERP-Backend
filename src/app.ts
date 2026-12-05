@@ -15,6 +15,13 @@ export function createApp() {
   const app = express();
 
   /*
+   * Behind a reverse proxy (TRUST_PROXY), take the client IP from
+   * X-Forwarded-For so rate limits, login events and the audit log see
+   * the real client. Unset: no proxy is trusted.
+   */
+  if (env.trustProxy !== undefined) app.set("trust proxy", env.trustProxy);
+
+  /*
    * Swagger
    *
    * Swagger is mounted before Helmet because Swagger UI can be affected

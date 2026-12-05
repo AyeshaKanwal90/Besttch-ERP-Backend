@@ -128,7 +128,14 @@ scoping can be tried with his account.
 The seed creates **no user with the admin role**. To try it, log in as the
 super admin and create one on the Users page (`POST /api/users`).
 
-Logins are rate limited to 5 attempts per minute.
+Logins are rate limited to 5 attempts per minute per IP address.
+
+### Behind a proxy
+
+When the API runs behind a reverse proxy or load balancer (nginx,
+Passenger, a cloud load balancer), set `TRUST_PROXY` (for example `1` for
+one proxy in front) so the rate limits, login events and audit log see the
+client's IP instead of the proxy's. Left empty, no proxy is trusted.
 
 ## Roles and permissions
 

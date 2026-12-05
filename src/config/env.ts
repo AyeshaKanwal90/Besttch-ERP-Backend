@@ -25,6 +25,23 @@ function parseSameSite(): SameSite {
   throw new Error(`COOKIE_SAMESITE must be lax, strict or none, got "${process.env.COOKIE_SAMESITE}"`);
 }
 
+export type TrustProxy = boolean | number | string;
+
+/**
+ * Express's "trust proxy" setting from TRUST_PROXY. Unset or empty means
+ * no proxy is trusted (req.ip is the socket address). A whole number is a
+ * hop count, true/false are booleans, anything else (e.g. "loopback" or
+ * "10.0.0.0/8") is passed to Express as is.
+ */
+export function parseTrustProxy(raw: string | undefined): TrustProxy | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  if (/^\d+$/.test(value)) return Number(value);
+  if (value.toLowerCase() === "true") return true;
+  if (value.toLowerCase() === "false") return false;
+  return value;
+}
+
 const isProduction = process.env.NODE_ENV === "production";
 const cookieSameSite = parseSameSite();
 const cookieSecure = parseBoolean("COOKIE_SECURE", isProduction);
@@ -46,6 +63,10 @@ export const env = {
   cookieSameSite,
   cookieSecure,
   isProduction,
+
+  // Behind a reverse proxy, lets req.ip (rate limits, login events, the
+  // audit log) be the client's address instead of the proxy's.
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
 
   // Public URL of the frontend, used to build links in emails.
   appUrl: (process.env.APP_URL ?? "http://localhost:5173").replace(/\/+$/, ""),
