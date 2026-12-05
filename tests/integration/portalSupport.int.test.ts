@@ -90,7 +90,7 @@ describe("invite, link and unlink", () => {
     expect(user.role.name).toBe("client");
 
     const invite = mailsTo("ivy@test.local").at(-1);
-    expect(invite.subject).toBe("You're invited to the BestTech client portal");
+    expect(invite.subject).toBe("You're invited to the BestTech Solutions LLC client portal");
     const token = decodeURIComponent(/reset-password\?token=([^&\s]+)&invite=1/.exec(invite.text)![1]);
     const record = await prisma.passwordResetToken.findFirstOrThrow({ where: { userId: user.id, usedAt: null } });
     expect(record.expiresAt.getTime() - Date.now()).toBeGreaterThan(71 * 60 * 60 * 1000);
