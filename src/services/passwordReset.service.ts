@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { createHash, randomBytes } from "crypto";
 import { prisma } from "../config/prisma";
+import { audit } from "./audit.service";
 import { env } from "../config/env";
 import { ApiError } from "../utils/ApiError";
 import { sendMail } from "./mail.service";
@@ -86,7 +87,7 @@ export async function issuePasswordLink(userId: number, ttlMs: number): Promise<
 export async function resetPassword(token: string, newPassword: string): Promise<void> {
   const record = await prisma.passwordResetToken.findUnique({
     where: { tokenHash: hashResetToken(token) },
-    include: { user: { select: { id: true, status: true, deletedAt: true } } },
+    include: { user: { select: { id: true, email: true, status: true, deletedAt: true } } },
   });
 
   const now = new Date();
@@ -123,6 +124,15 @@ export async function resetPassword(token: string, newPassword: string): Promise
     await tx.passwordResetToken.updateMany({
       where: { userId: record.userId, usedAt: null },
       data: { usedAt: now },
+    });
+
+    // The user (not logged in) is the actor.
+    await audit(tx, { id: record.userId, email: record.user.email }, {
+      action: "auth.password_reset",
+      entityType: "user",
+      entityId: record.userId,
+      summary: `${record.user.email} reset their password with an emailed link`,
+      meta: { userId: record.userId },
     });
   });
 }

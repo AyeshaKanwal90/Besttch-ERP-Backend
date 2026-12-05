@@ -5,6 +5,7 @@ jest.mock("../src/config/prisma", () => {
   const prisma: Record<string, any> = {
     user: { findFirst: jest.fn(), update: jest.fn() },
     passwordResetToken: { findUnique: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
+    auditLog: { create: jest.fn() },
   };
   // Supports both the array form and the interactive (callback) form.
   prisma.$transaction = jest.fn((arg: unknown) =>
@@ -29,7 +30,7 @@ const GENERIC = "If an account exists for that email, a password reset link has 
 const ACTIVE_USER = { id: 5, name: "Diego Fernandez", email: "diego@besttech.com", status: "active" };
 
 beforeEach(async () => {
-  for (const model of [db.user, db.passwordResetToken]) {
+  for (const model of [db.user, db.passwordResetToken, db.auditLog]) {
     Object.values(model).forEach((fn) => fn.mockReset());
   }
   mail.mockReset();
@@ -134,7 +135,7 @@ describe("POST /api/auth/reset-password", () => {
       tokenHash: hashResetToken(TOKEN),
       expiresAt: new Date(Date.now() + 30 * 60 * 1000),
       usedAt: null,
-      user: { id: 5, status: "active", deletedAt: null },
+      user: { id: 5, email: "maria@clientmail.com", status: "active", deletedAt: null },
       ...overrides,
     };
   }
@@ -159,6 +160,9 @@ describe("POST /api/auth/reset-password", () => {
     expect(await bcrypt.compare("NewPassword1", data.password)).toBe(true);
     // Every existing session for the account is ended.
     expect(data.tokenVersion).toEqual({ increment: 1 });
+    expect(db.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: "auth.password_reset", actorId: 5, actorEmail: "maria@clientmail.com", entityId: "5", meta: { userId: 5 } }),
+    });
   });
 
   it.each([
