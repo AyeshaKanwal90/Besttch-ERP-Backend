@@ -106,6 +106,23 @@ router.get("/board", requireAuth, canView, dealsController.board);
  *     description: Requires `crm.deals.manage`. `stage` is not accepted here; use the move endpoint.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       description: Any of the create fields except stage (use /move)
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               title: { type: string }
+ *               value: { type: number, example: 2500 }
+ *               expectedCloseDate: { type: string, format: date }
+ *               companyId: { type: integer, nullable: true }
+ *               contactId: { type: integer, nullable: true }
+ *               leadId: { type: integer, nullable: true }
+ *               assignedToId: { type: integer, nullable: true }
+ *               notes: { type: string }
+ *               lostReason: { type: string }
  *     responses:
  *       200:
  *         description: Deal updated

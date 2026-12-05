@@ -131,6 +131,25 @@ router.post("/", requireAuth, canManage, leadsController.create);
  *       lostReason. A status change writes a `status_change` activity.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       description: Any of the create fields
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name: { type: string }
+ *               email: { type: string, format: email }
+ *               phone: { type: string }
+ *               companyName: { type: string }
+ *               service: { type: string }
+ *               message: { type: string }
+ *               source: { type: string, enum: [website, referral, phone, email, social, other] }
+ *               status: { type: string, enum: [new, contacted, qualified, won, lost] }
+ *               assignedToId: { type: integer, nullable: true }
+ *               notes: { type: string }
+ *               lostReason: { type: string }
  *     responses:
  *       200:
  *         description: Lead updated

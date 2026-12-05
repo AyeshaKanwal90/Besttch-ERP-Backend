@@ -95,6 +95,27 @@ router.post("/", requireAuth, canManage, ordersController.create);
  *     description: Requires `orders.manage`. Drafts only (else 422). `lines` replaces every line.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       description: Drafts only; any of these fields
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               companyId: { type: integer }
+ *               contactId: { type: integer, nullable: true }
+ *               notes: { type: string }
+ *               lines:
+ *                 type: array
+ *                 description: Replaces every line when given
+ *                 items:
+ *                   type: object
+ *                   required: [productId, quantity]
+ *                   properties:
+ *                     productId: { type: integer }
+ *                     quantity: { type: integer, minimum: 1 }
+ *                     unitPrice: { type: number, description: Defaults to the product's unit price }
  *     responses:
  *       200:
  *         description: Order updated

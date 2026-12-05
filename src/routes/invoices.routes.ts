@@ -129,6 +129,32 @@ router.get("/export", requireAuth, canView, requirePermission("exports.financial
  *       invoices can be edited"). `lines` replaces every line.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       description: Drafts only; any of these fields
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               companyId: { type: integer }
+ *               contactId: { type: integer, nullable: true }
+ *               orderId: { type: integer, nullable: true }
+ *               issueDate: { type: string, format: date }
+ *               dueDate: { type: string, format: date }
+ *               taxRate: { type: number, example: 8.25 }
+ *               notes: { type: string }
+ *               lines:
+ *                 type: array
+ *                 description: Replaces every line when given
+ *                 items:
+ *                   type: object
+ *                   required: [quantity]
+ *                   properties:
+ *                     productId: { type: integer, nullable: true }
+ *                     description: { type: string, description: Defaults to the product name }
+ *                     quantity: { type: number, example: 2 }
+ *                     unitPrice: { type: number, description: Defaults to the product price }
  *     responses:
  *       200:
  *         description: Invoice updated

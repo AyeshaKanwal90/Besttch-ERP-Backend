@@ -85,6 +85,22 @@ router.post("/", requireAuth, canManage, companiesController.create);
  *     description: Requires `crm.contacts.manage`. Partial body.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       description: Any of the create fields
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name: { type: string }
+ *               industry: { type: string }
+ *               email: { type: string, format: email }
+ *               phone: { type: string }
+ *               address: { type: string }
+ *               website: { type: string }
+ *               notes: { type: string }
+ *               ownerId: { type: integer, nullable: true }
  *     responses:
  *       200:
  *         description: Company updated

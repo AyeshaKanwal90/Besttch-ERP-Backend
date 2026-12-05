@@ -115,6 +115,15 @@ router.get("/:id", requireAuth, requirePermission("stock_adjustments.submit"), a
  *     description: Requires `stock_adjustments.approve`. Body { reason }.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [reason]
+ *             properties:
+ *               reason: { type: string, minLength: 2, maxLength: 1000 }
  *     responses:
  *       200:
  *         description: Rejected

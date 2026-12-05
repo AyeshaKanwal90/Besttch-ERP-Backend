@@ -87,6 +87,23 @@ router.post("/", requireAuth, canManage, contactsController.create);
  *       answers 403.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       description: Any of the create fields
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               firstName: { type: string }
+ *               lastName: { type: string }
+ *               email: { type: string, format: email }
+ *               phone: { type: string }
+ *               jobTitle: { type: string }
+ *               companyId: { type: integer, nullable: true }
+ *               ownerId: { type: integer, nullable: true }
+ *               notes: { type: string }
+ *               userId: { type: integer, nullable: true }
  *     responses:
  *       200:
  *         description: Contact updated

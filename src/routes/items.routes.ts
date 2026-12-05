@@ -313,6 +313,15 @@ router.put("/:id", requireAuth, requirePermission("items.update"), itemsControll
  *         schema:
  *           type: integer
  *
+ *     requestBody:
+ *       required: false
+ *       description: Optional note for the stock movement
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               note: { type: string, maxLength: 500, nullable: true }
  *     responses:
  *       200:
  *         description: Item sold successfully
@@ -343,6 +352,15 @@ router.post("/:id/sell", requireAuth, requirePermission("items.change_status"), 
  *         schema:
  *           type: integer
  *
+ *     requestBody:
+ *       required: false
+ *       description: Optional note for the stock movement
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               note: { type: string, maxLength: 500, nullable: true }
  *     responses:
  *       200:
  *         description: Item removed successfully
@@ -374,6 +392,15 @@ router.post("/:id/remove", requireAuth, requirePermission("items.change_status")
  *         schema:
  *           type: integer
  *
+ *     requestBody:
+ *       required: false
+ *       description: Optional note for the stock movement
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               note: { type: string, maxLength: 500, nullable: true }
  *     responses:
  *       200:
  *         description: Item returned successfully
@@ -400,6 +427,15 @@ router.post("/:id/return", requireAuth, requirePermission("items.change_status")
  *       Without `items.change_status_direct` (staff by default) this creates a pending damage adjustment for this exact item and returns 202 "Sent for approval".
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: false
+ *       description: Optional note for the stock movement
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               note: { type: string, maxLength: 500, nullable: true }
  *     responses:
  *       200:
  *         description: Item marked as damaged
