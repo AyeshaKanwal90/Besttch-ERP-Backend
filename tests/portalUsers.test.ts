@@ -4,6 +4,7 @@ jest.mock("../src/config/prisma", () => {
   const mock = require("./helpers/crm").crmPrismaMock();
   mock.prisma.role = { findUnique: jest.fn() };
   mock.prisma.passwordResetToken = { updateMany: jest.fn(), create: jest.fn() };
+  mock.prisma.setting = { findUnique: jest.fn() };
   return mock;
 });
 jest.mock("../src/services/mail.service", () => ({ sendMail: jest.fn() }));
@@ -17,7 +18,11 @@ import { useDefaultPermissions } from "./helpers/permissions";
 import { companyRow, contactRow, MockPrisma, resetCrmMocks, userRef } from "./helpers/crm";
 
 const app = createApp();
-const db = prisma as unknown as MockPrisma & { role: Record<string, jest.Mock>; passwordResetToken: Record<string, jest.Mock> };
+const db = prisma as unknown as MockPrisma & {
+  role: Record<string, jest.Mock>;
+  passwordResetToken: Record<string, jest.Mock>;
+  setting: Record<string, jest.Mock>;
+};
 const mail = sendMail as jest.Mock;
 const as = (user: typeof FAKE_ADMIN) => ({ Cookie: makeAuthCookie(user) });
 
@@ -30,6 +35,8 @@ beforeEach(() => {
   db.passwordResetToken.updateMany.mockReset().mockResolvedValue({ count: 0 });
   db.passwordResetToken.create.mockReset().mockResolvedValue({});
   mail.mockReset().mockResolvedValue(undefined);
+  // No settings stored: invitations on, default company name.
+  db.setting.findUnique.mockReset().mockResolvedValue(null);
   useDefaultPermissions(db.rolePermission.findMany);
   useValidSessions(db.user.findUnique);
   db.contact.findFirst.mockResolvedValue(CONTACT);
@@ -62,7 +69,7 @@ describe("POST /api/crm/contacts/:id/portal-user", () => {
     expect(expiresAt - before).toBeGreaterThanOrEqual(INVITE_TOKEN_TTL_MS - 1000);
     expect(expiresAt - before).toBeLessThanOrEqual(INVITE_TOKEN_TTL_MS + 5000);
     expect(mail).toHaveBeenCalledTimes(1);
-    expect(mail.mock.calls[0][0]).toMatchObject({ to: "noah@initech.test", subject: "You're invited to the BestTech client portal" });
+    expect(mail.mock.calls[0][0]).toMatchObject({ to: "noah@initech.test", subject: "You're invited to the BestTech Solutions LLC client portal" });
     expect(mail.mock.calls[0][0].text).toMatch(/\/reset-password\?token=[^\s&]+&invite=1/);
   });
 
@@ -163,6 +170,38 @@ describe("resend and unlink", () => {
     expect(db.contact.update).toHaveBeenCalledWith({ where: { id: 9 }, data: { userId: null } });
     expect(db.user.update).not.toHaveBeenCalled();
     expect((await request(app).delete("/api/crm/contacts/9/portal-user").set(as(FAKE_STAFF))).status).toBe(403);
+  });
+});
+
+describe("portalInvitesEnabled = false", () => {
+  beforeEach(() => {
+    db.setting.findUnique.mockImplementation(async ({ where }: { where: { key: string } }) =>
+      where.key === "system" ? { key: "system", value: { portalInvitesEnabled: false } } : null
+    );
+  });
+
+  it("refuses invitations before creating anything", async () => {
+    usersByEmail({});
+    const res = await request(app).post("/api/crm/contacts/9/portal-user").set(as(FAKE_ADMIN)).send({ invite: true });
+
+    expect(res.status).toBe(422);
+    expect(res.body.message).toBe("Portal invitations are turned off");
+    expect(db.user.create).not.toHaveBeenCalled();
+    expect(db.contact.update).not.toHaveBeenCalled();
+    expect(mail).not.toHaveBeenCalled();
+  });
+
+  it("refuses resends but still allows linking without an invitation", async () => {
+    db.contact.findFirst.mockResolvedValueOnce({ ...CONTACT, userId: 40 });
+    db.user.findFirst.mockResolvedValue({ ...CLIENT_USER, contact: { id: 9 } });
+    const resend = await request(app).post("/api/crm/contacts/9/portal-user/resend").set(as(FAKE_ADMIN));
+    expect(resend.status).toBe(422);
+    expect(resend.body.message).toBe("Portal invitations are turned off");
+
+    db.user.findFirst.mockResolvedValue(CLIENT_USER);
+    const link = await request(app).post("/api/crm/contacts/9/portal-user").set(as(FAKE_ADMIN)).send({ userId: 40 });
+    expect(link.status).toBe(200);
+    expect(mail).not.toHaveBeenCalled();
   });
 });
 

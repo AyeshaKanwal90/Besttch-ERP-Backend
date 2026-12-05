@@ -3,10 +3,12 @@ import { randomBytes } from "crypto";
 import { prisma } from "../config/prisma";
 import { ROLES } from "../constants/roles";
 import { ApiError } from "../utils/ApiError";
+import { audit, AuditAction } from "./audit.service";
 import { notFound } from "./crmAccess";
 import { contactSelect, formatContact, fullName, userRefSelect } from "./crmFormat";
 import { sendMail } from "./mail.service";
 import { INVITE_TOKEN_TTL_MS, issuePasswordLink } from "./passwordReset.service";
+import { getBusinessSettings, getSystemSettings } from "./settings.service";
 
 /**
  * Client portal logins, managed from a CRM contact. A client user belongs
@@ -84,19 +86,41 @@ async function userForInvite(contact: Awaited<ReturnType<typeof findContact>>, i
   return user.id;
 }
 
+/** The system setting portalInvitesEnabled can turn invitations off. */
+async function assertInvitesEnabled() {
+  const { portalInvitesEnabled } = await getSystemSettings();
+  if (!portalInvitesEnabled) throw ApiError.unprocessable("Portal invitations are turned off");
+}
+
+async function auditPortal(action: AuditAction, contact: { id: number; firstName: string; lastName: string | null }, userId: number) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } }).catch(() => null);
+  const email = user?.email ?? null;
+  const verb = { "portal.invited": "Invited", "portal.linked": "Linked", "portal.unlinked": "Unlinked", "portal.invite_resent": "Resent the invitation to" }[action as string] ?? action;
+  await audit(prisma, undefined, {
+    action,
+    entityType: "contact",
+    entityId: contact.id,
+    summary: `${verb} portal user ${email ?? `#${userId}`} ${action === "portal.unlinked" ? "from" : "for"} ${fullName(contact)}`,
+    meta: { contactId: contact.id, userId, email },
+  });
+}
+
 async function sendInvitation(userId: number, companyName: string) {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, name: true, email: true } });
+  const [user, business] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, name: true, email: true } }),
+    getBusinessSettings(),
+  ]);
   // invite=1 makes the reset page say "Set your password"; the token works the same.
   const link = `${await issuePasswordLink(user.id, INVITE_TOKEN_TTL_MS)}&invite=1`;
 
   try {
     await sendMail({
       to: user.email,
-      subject: "You're invited to the BestTech client portal",
+      subject: `You're invited to the ${business.companyName} client portal`,
       text: [
         `Hi ${user.name},`,
         "",
-        `You've been given access to the BestTech client portal for ${companyName}. There you can see your invoices, orders and shipments, and send us requests.`,
+        `You've been given access to the ${business.companyName} client portal for ${companyName}. There you can see your invoices, orders and shipments, and send us requests.`,
         "",
         "Use the link below to choose your password:",
         "",
@@ -125,6 +149,7 @@ export async function linkPortalUser(contactId: number, input: LinkPortalUserInp
   }
 
   // Checked before anything is created, so a refused invite leaves no stray user.
+  if (input.invite) await assertInvitesEnabled();
   if (contact.userId) {
     const linked = await prisma.user.findUnique({ where: { id: contact.userId }, select: { email: true } });
     const same = input.userId ? input.userId === contact.userId : !input.email || input.email.trim().toLowerCase() === linked?.email;
@@ -142,6 +167,8 @@ export async function linkPortalUser(contactId: number, input: LinkPortalUserInp
     await prisma.contact.update({ where: { id: contact.id }, data: { userId } });
   }
   if (input.invite) await sendInvitation(userId, company.name);
+  if (input.invite) await auditPortal("portal.invited", contact, userId);
+  else if (contact.userId !== userId) await auditPortal("portal.linked", contact, userId);
 
   return contactResponse(contact.id);
 }
@@ -153,7 +180,9 @@ export async function resendInvitation(contactId: number) {
     throw ApiError.unprocessable("Add this contact to a company first", { companyId: ["The contact must belong to a company"] });
   }
   await assertLinkable(contact.userId, contact.id);
+  await assertInvitesEnabled();
   await sendInvitation(contact.userId, contact.company.name);
+  await auditPortal("portal.invite_resent", contact, contact.userId);
   return contactResponse(contact.id);
 }
 
@@ -162,6 +191,7 @@ export async function unlinkPortalUser(contactId: number) {
   const contact = await findContact(contactId);
   if (contact.userId) {
     await prisma.contact.update({ where: { id: contact.id }, data: { userId: null } });
+    await auditPortal("portal.unlinked", contact, contact.userId);
   }
   return contactResponse(contact.id);
 }
