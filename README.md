@@ -93,23 +93,28 @@ Supertest; exports use exceljs and pdfkit.
 ### Seed data
 
 `npm run prisma:seed` creates the four roles, every permission with the
-default role mapping, the super admin, five sample staff users and five
-sample client users. It is safe to re-run: users are only created when
-missing, and role permissions edited through the API are kept unless
-`SEED_RESET_PERMISSIONS=true`.
+default role mapping and the super admin (`admin@besttech.com` /
+`Admin@123`). **Change that password straight away**; the seed prints a
+warning to remind you. It also creates five sample staff users and five
+sample client users unless `SEED_DEMO_USERS=false`. It is safe to re-run:
+users are only created when missing, and role permissions edited through
+the API are kept unless `SEED_RESET_PERMISSIONS=true`.
 
 On an empty database it also adds demo data, each set only while its tables
 are empty:
 
 | Set | Contents | Skip with |
 | --- | --- | --- |
+| Users | Sample staff and client users, demo login events | `SEED_DEMO_USERS=false` |
 | Inventory | Warehouses, categories, products with stock (one low on stock) | `SEED_DEMO_INVENTORY=false` |
 | CRM | Companies, contacts, leads, deals, tasks and activities | `SEED_DEMO_CRM=false` |
 | ERP | 5 orders, 6 invoices and payments (needs inventory and CRM) | `SEED_DEMO_ERP=false` |
 | Logistics | 8 shipments across every status, 2 delayed (needs ERP) | `SEED_DEMO_LOGISTICS=false` |
-| Portal | Two client users linked to companies, 2 support requests | `SEED_DEMO_PORTAL=false` |
+| Portal | Two client users linked to companies, 2 support requests (needs users and CRM) | `SEED_DEMO_PORTAL=false` |
 
-A few demo login events are added for the super admin dashboard.
+Without the demo users, CRM records and shipments are left unassigned and
+CRM tasks go to the super admin. With every `SEED_DEMO_*` flag set to
+`false` the seed creates only the roles, permissions and super admin.
 
 ## Demo logins
 
