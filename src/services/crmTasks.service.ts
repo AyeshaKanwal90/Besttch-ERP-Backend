@@ -1,6 +1,7 @@
 import { Prisma, TaskPriority, TaskStatus } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
+import { auditCrmPermanentDelete } from "./audit.service";
 import { assertAssignableUser, can, CrmActor, notFound, pageMeta, taskScope } from "./crmAccess";
 import { formatTask, taskSelect } from "./crmFormat";
 import { assertRecordVisible, RecordLink } from "./crmActivities.service";
@@ -154,12 +155,13 @@ export async function updateTask(actor: CrmActor, id: number, input: UpdateTaskI
 export async function deleteTask(actor: CrmActor, id: number, options: { permanent: boolean }) {
   const task = await prisma.task.findFirst({
     where: { AND: [{ id }, taskScope(actor, { includeArchived: options.permanent })] },
-    select: { id: true },
+    select: { id: true, title: true },
   });
   if (!task) notFound("Task");
 
   if (options.permanent) {
     await prisma.task.delete({ where: { id } });
+    await auditCrmPermanentDelete(prisma, "task", id, task.title);
   } else {
     await prisma.task.update({ where: { id }, data: { deletedAt: new Date() } });
   }

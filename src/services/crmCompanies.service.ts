@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
+import { auditCrmPermanentDelete } from "./audit.service";
 import {
   assertAssignableUser,
   companyScope,
@@ -123,6 +124,7 @@ export async function deleteCompany(actor: CrmActor, id: number, options: { perm
     where: { AND: [{ id }, companyScope(actor, { includeArchived: options.permanent })] },
     select: {
       id: true,
+      name: true,
       _count: { select: { contacts: { where: { deletedAt: null } }, deals: { where: { deletedAt: null } } } },
     },
   });
@@ -136,6 +138,7 @@ export async function deleteCompany(actor: CrmActor, id: number, options: { perm
 
   if (options.permanent) {
     await prisma.company.delete({ where: { id } });
+    await auditCrmPermanentDelete(prisma, "company", id, company.name);
   } else {
     await prisma.company.update({ where: { id }, data: { deletedAt: new Date() } });
   }

@@ -1,6 +1,7 @@
 import { LeadSource, LeadStatus, Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
+import { auditCrmPermanentDelete } from "./audit.service";
 import { assertAssignableUser, can, CrmActor, leadScope, notFound, pageMeta } from "./crmAccess";
 import { formatLead, leadSelect } from "./crmFormat";
 import { logStatusChange } from "./crmActivities.service";
@@ -165,12 +166,13 @@ export async function updateLead(actor: CrmActor, id: number, input: Partial<Lea
 export async function deleteLead(actor: CrmActor, id: number, options: { permanent: boolean }) {
   const lead = await prisma.lead.findFirst({
     where: { AND: [{ id }, leadScope(actor, { includeArchived: options.permanent })] },
-    select: { id: true },
+    select: { id: true, name: true },
   });
   if (!lead) notFound("Lead");
 
   if (options.permanent) {
     await prisma.lead.delete({ where: { id } });
+    await auditCrmPermanentDelete(prisma, "lead", id, lead.name);
   } else {
     await prisma.lead.update({ where: { id }, data: { deletedAt: new Date() } });
   }

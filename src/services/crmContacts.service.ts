@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { ROLES } from "../constants/roles";
 import { ApiError } from "../utils/ApiError";
+import { auditCrmPermanentDelete } from "./audit.service";
 import { assertAssignableUser, can, contactScope, CrmActor, dealScope, notFound, pageMeta } from "./crmAccess";
 import { contactSelect, dealSelect, formatContact, formatDeal } from "./crmFormat";
 
@@ -153,7 +154,7 @@ export async function updateContact(actor: CrmActor, id: number, input: Partial<
 export async function deleteContact(actor: CrmActor, id: number, options: { permanent: boolean }) {
   const contact = await prisma.contact.findFirst({
     where: { AND: [{ id }, contactScope(actor, { includeArchived: options.permanent })] },
-    select: { id: true, _count: { select: { deals: { where: { deletedAt: null } } } } },
+    select: { id: true, firstName: true, lastName: true, _count: { select: { deals: { where: { deletedAt: null } } } } },
   });
   if (!contact) notFound("Contact");
 
@@ -163,6 +164,7 @@ export async function deleteContact(actor: CrmActor, id: number, options: { perm
 
   if (options.permanent) {
     await prisma.contact.delete({ where: { id } });
+    await auditCrmPermanentDelete(prisma, "contact", id, [contact.firstName, contact.lastName].filter(Boolean).join(" "));
   } else {
     await prisma.contact.update({ where: { id }, data: { deletedAt: new Date() } });
   }

@@ -1,6 +1,7 @@
 import { DealStage, Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
+import { auditCrmPermanentDelete } from "./audit.service";
 import { assertAssignableUser, can, CrmActor, dealScope, notFound, pageMeta } from "./crmAccess";
 import { CLOSED_STAGES, dealSelect, formatDeal, sumMoney } from "./crmFormat";
 import { logStatusChange } from "./crmActivities.service";
@@ -243,13 +244,14 @@ export async function moveDeal(
 export async function deleteDeal(actor: CrmActor, id: number, options: { permanent: boolean }) {
   const deal = await prisma.deal.findFirst({
     where: { AND: [{ id }, dealScope(actor, { includeArchived: options.permanent })] },
-    select: { id: true, stage: true },
+    select: { id: true, stage: true, title: true },
   });
   if (!deal) notFound("Deal");
 
   await prisma.$transaction(async (tx) => {
     if (options.permanent) {
       await tx.deal.delete({ where: { id } });
+      await auditCrmPermanentDelete(tx, "deal", id, deal.title);
     } else {
       await tx.deal.update({ where: { id }, data: { deletedAt: new Date() } });
     }

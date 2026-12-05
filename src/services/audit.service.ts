@@ -199,3 +199,14 @@ export async function listAuditActions() {
   const rows = await prisma.auditLog.groupBy({ by: ["action"], _count: { _all: true }, orderBy: { action: "asc" } });
   return rows.map((row) => ({ action: row.action, count: row._count._all }));
 }
+
+/** `crm.deleted_permanent` for a company, contact, lead, deal or task. */
+export function auditCrmPermanentDelete(db: Db, type: "company" | "contact" | "lead" | "deal" | "task", id: number, name: string) {
+  return audit(db, undefined, {
+    action: "crm.deleted_permanent",
+    entityType: type,
+    entityId: id,
+    summary: `Permanently deleted ${type} ${name}`,
+    meta: { type, id, name },
+  });
+}
